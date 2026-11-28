@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   Banknote,
+  CheckCircle2,
   CreditCard,
   Lock,
   MapPin,
@@ -25,8 +26,10 @@ export function CheckoutPage() {
   const { showToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
-  const prefilledCode = (location.state as { prefilledCouponCode?: string } | null)?.prefilledCouponCode || '';
+  const prefilledCode =
+    (location.state as { prefilledCouponCode?: string } | null)?.prefilledCouponCode || '';
 
+  const [selectedAddressId, setSelectedAddressId] = useState<string>('');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -51,16 +54,20 @@ export function CheckoutPage() {
 
   useDocumentSeo({
     title: `Secure Checkout — ${settings.storeName}`,
-    description: 'Complete your order with Cash on Delivery or online payment structure and instant order tracking.',
+    description:
+      'Complete your Zeenkart order with Cash on Delivery or online payment verification and instant tracking.',
   });
 
   useEffect(() => {
     if (profile) {
       if (!fullName) setFullName(profile.name || '');
       if (!email) setEmail(profile.email || user?.email || '');
-      if (!phone && profile.phone) setPhone(profile.phone);
+      if (!phone && (profile.phone || user?.phoneNumber)) {
+        setPhone(profile.phone || user?.phoneNumber || '');
+      }
       const defaultAddr = profile.addresses?.find((a) => a.isDefault) || profile.addresses?.[0];
       if (defaultAddr && !line1) {
+        setSelectedAddressId(defaultAddr.id);
         setLine1(defaultAddr.line1);
         setLandmark(defaultAddr.landmark || '');
         setCity(defaultAddr.city);
@@ -71,6 +78,7 @@ export function CheckoutPage() {
     } else if (user) {
       if (!fullName) setFullName(user.displayName || '');
       if (!email) setEmail(user.email || '');
+      if (!phone && user.phoneNumber) setPhone(user.phoneNumber);
     }
   }, [profile, user]);
 
@@ -89,6 +97,7 @@ export function CheckoutPage() {
   }, [prefilledCode, cartSubtotal, user?.uid]);
 
   const selectSavedAddress = (addr: Address) => {
+    setSelectedAddressId(addr.id);
     setFullName(addr.fullName);
     setPhone(addr.phone);
     setLine1(addr.line1);
@@ -141,16 +150,22 @@ export function CheckoutPage() {
     setFormError('');
 
     if (!user) {
-      setFormError('Please sign in first so your order and live tracking link are securely linked to your account.');
+      setFormError(
+        'Please sign in first so your order and live tracking link are securely linked to your Zeenkart account.'
+      );
       return;
     }
 
     if (fullName.trim().length < 2) return setFormError('Please enter your full name.');
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return setFormError('Please enter a valid email address.');
-    if (!/^[0-9+\-\s]{10,16}$/.test(phone.trim())) return setFormError('Please enter a valid 10-digit mobile number.');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim()))
+      return setFormError('Please enter a valid email address for your GST invoice.');
+    if (!/^[0-9+\-\s]{10,16}$/.test(phone.trim()))
+      return setFormError('Please enter a valid 10-digit mobile number.');
     if (line1.trim().length < 5) return setFormError('Please enter your complete street address.');
-    if (city.trim().length < 2 || stateName.trim().length < 2) return setFormError('Please enter your city and state.');
-    if (!/^[1-9][0-9]{5}$/.test(pinCode.trim())) return setFormError('Please enter a valid 6-digit Indian PIN code.');
+    if (city.trim().length < 2 || stateName.trim().length < 2)
+      return setFormError('Please enter your city and state.');
+    if (!/^[1-9][0-9]{5}$/.test(pinCode.trim()))
+      return setFormError('Please enter a valid 6-digit Indian PIN code.');
 
     setPlacingOrder(true);
     try {
@@ -177,12 +192,14 @@ export function CheckoutPage() {
       if (saveAddress && profile) {
         const existingAddrs = profile.addresses || [];
         const duplicate = existingAddrs.some(
-          (a) => a.line1.toLowerCase() === line1.trim().toLowerCase() && a.pinCode === pinCode.trim()
+          (a) =>
+            a.line1.toLowerCase() === line1.trim().toLowerCase() &&
+            a.pinCode === pinCode.trim()
         );
         if (!duplicate) {
           const newAddr: Address = {
             id: generateId('addr'),
-            label: existingAddrs.length === 0 ? 'Primary' : `Address ${existingAddrs.length + 1}`,
+            label: existingAddrs.length === 0 ? 'Home' : `Address ${existingAddrs.length + 1}`,
             fullName: fullName.trim(),
             phone: phone.trim(),
             line1: line1.trim(),
@@ -217,11 +234,11 @@ export function CheckoutPage() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
         <EmptyState
           title="No items in your checkout"
-          description="Add products to your shopping bag before proceeding to checkout."
+          description="Add products to your Zeenkart cart before proceeding to checkout."
           action={
             <Link
               to="/shop"
-              className="inline-block px-6 py-3 bg-[#0A0A0B] text-white text-sm font-semibold rounded-lg"
+              className="inline-block px-6 py-3 bg-[#0F766E] text-white text-sm font-semibold rounded-lg hover:bg-[#115E59]"
             >
               Browse Products
             </Link>
@@ -232,128 +249,162 @@ export function CheckoutPage() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-      <div className="flex items-center justify-between gap-4 mb-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-10">
+      {/* Header & Step Progress */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-7">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0A0A0B]">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1F2937]">
             Secure Checkout
           </h1>
-          <p className="text-sm text-zinc-600 mt-1">
-            Verified real-time inventory check &amp; instant order confirmation
+          <p className="text-xs sm:text-sm text-[#64748B] mt-1">
+            Real-time stock verification &amp; instant Zeenkart order confirmation
           </p>
         </div>
-        <div className="hidden sm:flex items-center gap-2 text-xs font-medium text-zinc-600">
-          <Lock className="w-4 h-4 text-emerald-700" />
-          Encrypted Firebase Checkout
+
+        {/* Visual Step Bar */}
+        <div className="flex items-center gap-2 text-xs font-semibold">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#D1FAE5] text-[#115E59]">
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            1. Cart
+          </span>
+          <span className="text-[#CBD5E1]">→</span>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#0F766E] text-white">
+            2. Address &amp; Payment
+          </span>
+          <span className="text-[#CBD5E1]">→</span>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-[#E5E7EB] text-[#64748B]">
+            3. Confirmed
+          </span>
         </div>
       </div>
 
-      {/* Sign-in Prompt Banner if Guest */}
+      {/* Guest Sign-In Prompt */}
       {!user && (
-        <div className="mb-8 p-5 rounded-xl border border-zinc-300 bg-[#F8F8F7] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="mb-7 p-5 rounded-2xl border border-[#0F766E]/30 bg-[#FFFDF7] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>
-            <p className="text-sm font-bold text-[#0A0A0B]">Sign in required to place your order</p>
-            <p className="text-xs text-zinc-600 mt-1">
-              Sign in with Google or Email so your order, invoice, and live tracking stay linked to your account.
+            <p className="text-sm font-bold text-[#1F2937]">
+              Sign in required to place your Zeenkart order
+            </p>
+            <p className="text-xs text-[#64748B] mt-1">
+              Sign in with Google, Email, or Mobile OTP so your order and live tracking stay saved
+              to your account.
             </p>
           </div>
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={handleGoogleSignIn}
               disabled={signingIn}
-              className="px-4 py-2.5 bg-[#0A0A0B] text-white text-xs font-semibold rounded-lg hover:bg-zinc-800"
+              className="px-4 py-2.5 bg-[#0F766E] text-white text-xs font-semibold rounded-lg hover:bg-[#115E59]"
             >
               {signingIn ? 'Signing in...' : 'Continue with Google'}
             </button>
             <Link
               to="/login?redirect=/checkout"
-              className="px-4 py-2.5 border border-zinc-300 bg-white text-[#0A0A0B] text-xs font-semibold rounded-lg hover:bg-zinc-50"
+              className="px-4 py-2.5 border border-[#0F766E] bg-white text-[#0F766E] text-xs font-semibold rounded-lg hover:bg-[#D1FAE5]/40"
             >
-              Email Sign In
+              Phone OTP / Email Login
             </Link>
           </div>
         </div>
       )}
 
-      <form onSubmit={handleSubmitOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left Checkout Form */}
+      <form onSubmit={handleSubmitOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
+        {/* Left Form Column */}
         <div className="lg:col-span-7 space-y-6">
           {formError && (
-            <div className="p-4 rounded-xl bg-red-50 border border-red-200 flex items-start gap-2.5 text-sm text-red-800">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div className="p-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA] flex items-start gap-2.5 text-sm text-[#991B1B]">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#E85D4F]" />
               <span>{formError}</span>
             </div>
           )}
 
           {/* Saved Addresses Quick Pick */}
           {profile?.addresses && profile.addresses.length > 0 && (
-            <div className="p-5 rounded-xl border border-zinc-200 bg-white space-y-3">
-              <p className="text-sm font-bold text-[#0A0A0B] flex items-center gap-2">
-                <MapPin className="w-4 h-4" />
-                Saved Addresses
+            <div className="p-5 rounded-2xl border border-[#E5E7EB] bg-white space-y-3">
+              <p className="text-sm font-bold text-[#1F2937] flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-[#0F766E]" />
+                Select Saved Delivery Address
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {profile.addresses.map((addr) => (
-                  <button
-                    key={addr.id}
-                    type="button"
-                    onClick={() => selectSavedAddress(addr)}
-                    className="text-left p-3.5 rounded-lg border border-zinc-200 hover:border-[#0A0A0B] transition-colors"
-                  >
-                    <p className="text-xs font-bold text-[#0A0A0B]">{addr.label}</p>
-                    <p className="text-xs text-zinc-600 mt-1 line-clamp-2">
-                      {addr.line1}, {addr.city}, {addr.state} – {addr.pinCode}
-                    </p>
-                  </button>
-                ))}
+                {profile.addresses.map((addr) => {
+                  const active = selectedAddressId === addr.id;
+                  return (
+                    <button
+                      key={addr.id}
+                      type="button"
+                      onClick={() => selectSavedAddress(addr)}
+                      className={`text-left p-3.5 rounded-xl border transition-colors ${
+                        active
+                          ? 'border-[#0F766E] bg-[#F0FDF9] ring-1 ring-[#0F766E]'
+                          : 'border-[#E5E7EB] hover:border-[#0F766E]/60'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-[#1F2937]">{addr.label}</p>
+                        {active && (
+                          <span className="text-[10px] font-bold text-[#0F766E]">Selected</span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[#64748B] mt-1 line-clamp-2">
+                        {addr.line1}, {addr.city}, {addr.state} – {addr.pinCode}
+                      </p>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
 
-          {/* Contact & Shipping Fields */}
-          <div className="p-6 rounded-xl border border-zinc-200 bg-white space-y-4">
-            <h2 className="text-base font-bold text-[#0A0A0B]">Contact &amp; Delivery Address</h2>
+          {/* Contact & Address Inputs */}
+          <div className="p-5 sm:p-6 rounded-2xl border border-[#E5E7EB] bg-white space-y-4">
+            <h2 className="text-base font-bold text-[#1F2937]">Delivery Address &amp; Contact</h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-medium text-zinc-700 mb-1.5">Full Name *</label>
+                <label className="block text-xs font-semibold text-[#1F2937] mb-1.5">
+                  Full Name *
+                </label>
                 <input
                   type="text"
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Aarav Sharma"
-                  className="w-full px-3.5 py-2.5 text-sm border border-zinc-300 rounded-lg focus:outline-none focus:border-[#0A0A0B]"
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-lg focus:outline-none focus:bg-white focus:border-[#0F766E]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-zinc-700 mb-1.5">Mobile Number *</label>
+                <label className="block text-xs font-semibold text-[#1F2937] mb-1.5">
+                  Mobile Number *
+                </label>
                 <input
                   type="tel"
                   required
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="+91 98765 43210"
-                  className="w-full px-3.5 py-2.5 text-sm border border-zinc-300 rounded-lg focus:outline-none focus:border-[#0A0A0B]"
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-lg focus:outline-none focus:bg-white focus:border-[#0F766E]"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1.5">Email Address *</label>
+              <label className="block text-xs font-semibold text-[#1F2937] mb-1.5">
+                Email Address (for Invoice &amp; Updates) *
+              </label>
               <input
                 type="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="w-full px-3.5 py-2.5 text-sm border border-zinc-300 rounded-lg focus:outline-none focus:border-[#0A0A0B]"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-lg focus:outline-none focus:bg-white focus:border-[#0F766E]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+              <label className="block text-xs font-semibold text-[#1F2937] mb-1.5">
                 House / Flat / Street Address *
               </label>
               <input
@@ -362,12 +413,12 @@ export function CheckoutPage() {
                 value={line1}
                 onChange={(e) => setLine1(e.target.value)}
                 placeholder="Flat 402, Sector 18, Main Market Road"
-                className="w-full px-3.5 py-2.5 text-sm border border-zinc-300 rounded-lg focus:outline-none focus:border-[#0A0A0B]"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-lg focus:outline-none focus:bg-white focus:border-[#0F766E]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+              <label className="block text-xs font-semibold text-[#1F2937] mb-1.5">
                 Apartment / Landmark (Optional)
               </label>
               <input
@@ -375,35 +426,37 @@ export function CheckoutPage() {
                 value={landmark}
                 onChange={(e) => setLandmark(e.target.value)}
                 placeholder="Near Metro Pillar 42"
-                className="w-full px-3.5 py-2.5 text-sm border border-zinc-300 rounded-lg focus:outline-none focus:border-[#0A0A0B]"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-lg focus:outline-none focus:bg-white focus:border-[#0F766E]"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-medium text-zinc-700 mb-1.5">City *</label>
+                <label className="block text-xs font-semibold text-[#1F2937] mb-1.5">City *</label>
                 <input
                   type="text"
                   required
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                   placeholder="New Delhi"
-                  className="w-full px-3.5 py-2.5 text-sm border border-zinc-300 rounded-lg focus:outline-none focus:border-[#0A0A0B]"
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-lg focus:outline-none focus:bg-white focus:border-[#0F766E]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-zinc-700 mb-1.5">State *</label>
+                <label className="block text-xs font-semibold text-[#1F2937] mb-1.5">State *</label>
                 <input
                   type="text"
                   required
                   value={stateName}
                   onChange={(e) => setStateName(e.target.value)}
                   placeholder="Delhi"
-                  className="w-full px-3.5 py-2.5 text-sm border border-zinc-300 rounded-lg focus:outline-none focus:border-[#0A0A0B]"
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-lg focus:outline-none focus:bg-white focus:border-[#0F766E]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-zinc-700 mb-1.5">PIN Code *</label>
+                <label className="block text-xs font-semibold text-[#1F2937] mb-1.5">
+                  PIN Code *
+                </label>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -412,60 +465,62 @@ export function CheckoutPage() {
                   value={pinCode}
                   onChange={(e) => setPinCode(e.target.value.replace(/[^0-9]/g, ''))}
                   placeholder="110005"
-                  className="w-full px-3.5 py-2.5 text-sm border border-zinc-300 rounded-lg font-mono focus:outline-none focus:border-[#0A0A0B]"
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-lg font-mono focus:outline-none focus:bg-white focus:border-[#0F766E]"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-medium text-zinc-700 mb-1.5">Country *</label>
+                <label className="block text-xs font-semibold text-[#1F2937] mb-1.5">
+                  Country *
+                </label>
                 <input
                   type="text"
                   required
                   value={country}
                   onChange={(e) => setCountry(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm border border-zinc-300 rounded-lg focus:outline-none focus:border-[#0A0A0B]"
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-lg focus:outline-none focus:bg-white focus:border-[#0F766E]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-zinc-700 mb-1.5">
-                  Delivery Notes (Optional)
+                <label className="block text-xs font-semibold text-[#1F2937] mb-1.5">
+                  Delivery Instructions (Optional)
                 </label>
                 <input
                   type="text"
                   value={customerNotes}
                   onChange={(e) => setCustomerNotes(e.target.value)}
                   placeholder="Call before delivery"
-                  className="w-full px-3.5 py-2.5 text-sm border border-zinc-300 rounded-lg focus:outline-none focus:border-[#0A0A0B]"
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-lg focus:outline-none focus:bg-white focus:border-[#0F766E]"
                 />
               </div>
             </div>
 
             {user && (
-              <label className="flex items-center gap-2 text-xs text-zinc-600 pt-1 cursor-pointer">
+              <label className="flex items-center gap-2 text-xs text-[#64748B] pt-1 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={saveAddress}
                   onChange={(e) => setSaveAddress(e.target.checked)}
-                  className="w-4 h-4 accent-[#0A0A0B]"
+                  className="w-4 h-4 accent-[#0F766E]"
                 />
-                Save this delivery address to my account for faster checkout
+                Save this delivery address to my Zeenkart account
               </label>
             )}
           </div>
 
-          {/* Payment Method Selection */}
-          <div className="p-6 rounded-xl border border-zinc-200 bg-white space-y-4">
-            <h2 className="text-base font-bold text-[#0A0A0B]">Payment Method</h2>
+          {/* Payment Method */}
+          <div className="p-5 sm:p-6 rounded-2xl border border-[#E5E7EB] bg-white space-y-4">
+            <h2 className="text-base font-bold text-[#1F2937]">Select Payment Method</h2>
 
             <div className="space-y-3">
               {settings.codEnabled !== false && (
                 <label
                   className={`flex items-start gap-3.5 p-4 rounded-xl border cursor-pointer transition-colors ${
                     paymentMethod === 'cod'
-                      ? 'border-[#0A0A0B] bg-zinc-50 ring-1 ring-[#0A0A0B]'
-                      : 'border-zinc-200 hover:border-zinc-400'
+                      ? 'border-[#0F766E] bg-[#F0FDF9] ring-1 ring-[#0F766E]'
+                      : 'border-[#E5E7EB] hover:border-[#0F766E]/60'
                   }`}
                 >
                   <input
@@ -473,16 +528,18 @@ export function CheckoutPage() {
                     name="paymentMethod"
                     checked={paymentMethod === 'cod'}
                     onChange={() => setPaymentMethod('cod')}
-                    className="mt-1 accent-[#0A0A0B]"
+                    className="mt-1 accent-[#0F766E]"
                   />
-                  <Banknote className="w-5 h-5 text-[#0A0A0B] shrink-0 mt-0.5" />
+                  <Banknote className="w-5 h-5 text-[#0F766E] shrink-0 mt-0.5" />
                   <div className="flex-1">
-                    <p className="text-sm font-semibold text-[#0A0A0B]">
+                    <p className="text-sm font-bold text-[#1F2937]">
                       Cash on Delivery (COD)
-                      {settings.codFee ? ` (+${formatCurrency(settings.codFee, settings.currencySymbol)})` : ' · No Extra Fee'}
+                      {settings.codFee
+                        ? ` (+${formatCurrency(settings.codFee, settings.currencySymbol)})`
+                        : ' · ₹0 Extra Fee'}
                     </p>
-                    <p className="text-xs text-zinc-600 mt-0.5">
-                      Pay by cash or UPI directly to the courier partner upon doorstep delivery.
+                    <p className="text-xs text-[#64748B] mt-0.5">
+                      Pay in cash or UPI directly to the courier partner upon doorstep delivery.
                     </p>
                   </div>
                 </label>
@@ -491,8 +548,8 @@ export function CheckoutPage() {
               <label
                 className={`flex items-start gap-3.5 p-4 rounded-xl border cursor-pointer transition-colors ${
                   paymentMethod === 'online_pending'
-                    ? 'border-[#0A0A0B] bg-zinc-50 ring-1 ring-[#0A0A0B]'
-                    : 'border-zinc-200 hover:border-zinc-400'
+                    ? 'border-[#0F766E] bg-[#F0FDF9] ring-1 ring-[#0F766E]'
+                    : 'border-[#E5E7EB] hover:border-[#0F766E]/60'
                 }`}
               >
                 <input
@@ -500,16 +557,17 @@ export function CheckoutPage() {
                   name="paymentMethod"
                   checked={paymentMethod === 'online_pending'}
                   onChange={() => setPaymentMethod('online_pending')}
-                  className="mt-1 accent-[#0A0A0B]"
+                  className="mt-1 accent-[#0F766E]"
                 />
-                <CreditCard className="w-5 h-5 text-[#0A0A0B] shrink-0 mt-0.5" />
+                <CreditCard className="w-5 h-5 text-[#0F766E] shrink-0 mt-0.5" />
                 <div className="flex-1">
-                  <p className="text-sm font-semibold text-[#0A0A0B]">
-                    Online Payment (UPI / Cards — Payment Link Verification)
+                  <p className="text-sm font-bold text-[#1F2937]">
+                    Online Payment (UPI / Cards — Payment Verification)
                   </p>
-                  <p className="text-xs text-zinc-600 mt-0.5">
-                    Integration-ready gateway mode: places your order with Payment Status set to{' '}
-                    <strong>Pending Verification</strong> until confirmed via Razorpay/Stripe gateway or admin verification.
+                  <p className="text-xs text-[#64748B] mt-0.5">
+                    Creates your order with Payment Status set to{' '}
+                    <strong className="text-[#1F2937]">Pending Verification</strong> until confirmed
+                    via Razorpay/Stripe gateway or Zeenkart verification.
                   </p>
                 </div>
               </label>
@@ -518,12 +576,18 @@ export function CheckoutPage() {
         </div>
 
         {/* Right Sticky Order Summary */}
-        <aside className="lg:col-span-5 border border-zinc-200 rounded-xl bg-[#F8F8F7] p-6 space-y-5 lg:sticky lg:top-24">
-          <h2 className="text-base font-bold text-[#0A0A0B]">
-            Order Summary ({cart.reduce((s, i) => s + i.quantity, 0)} items)
-          </h2>
+        <aside className="lg:col-span-5 border border-[#E5E7EB] rounded-2xl bg-white p-5 sm:p-6 space-y-5 lg:sticky lg:top-24 shadow-xs">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold text-[#1F2937]">
+              Order Summary ({cart.reduce((s, i) => s + i.quantity, 0)} items)
+            </h2>
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#115E59]">
+              <Lock className="w-3.5 h-3.5" />
+              Secure
+            </span>
+          </div>
 
-          <div className="divide-y divide-zinc-200 max-h-72 overflow-y-auto pr-1">
+          <div className="divide-y divide-[#E5E7EB] max-h-72 overflow-y-auto pr-1">
             {cart.map((item) => (
               <div
                 key={`${item.productId}_${item.variantId || 'default'}`}
@@ -533,15 +597,15 @@ export function CheckoutPage() {
                   src={item.image}
                   alt={item.name}
                   optimizeWidth={120}
-                  className="w-14 h-14 rounded-lg object-cover bg-white border border-zinc-200 shrink-0"
+                  className="w-14 h-14 rounded-lg object-cover bg-[#F8FAFC] border border-[#E5E7EB] shrink-0"
                 />
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs font-semibold text-[#0A0A0B] line-clamp-2">{item.name}</p>
-                  <p className="text-[11px] text-zinc-500 mt-0.5">
+                  <p className="text-xs font-semibold text-[#1F2937] line-clamp-2">{item.name}</p>
+                  <p className="text-[11px] text-[#64748B] mt-0.5">
                     Qty {item.quantity} {item.variantName ? `· ${item.variantName}` : ''}
                   </p>
                 </div>
-                <span className="text-sm font-bold text-[#0A0A0B] tabular-nums shrink-0">
+                <span className="text-sm font-bold text-[#1F2937] tabular-nums shrink-0">
                   {formatCurrency(item.salePrice * item.quantity, settings.currencySymbol)}
                 </span>
               </div>
@@ -549,57 +613,58 @@ export function CheckoutPage() {
           </div>
 
           {/* Coupon Input */}
-          <div className="pt-3 border-t border-zinc-200 space-y-2">
+          <div className="pt-3 border-t border-[#E5E7EB] space-y-2">
             <div className="flex gap-2">
               <input
                 type="text"
                 value={couponInput}
                 onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-                placeholder="Coupon code (KRONA10)"
-                className="flex-1 px-3 py-2 text-xs bg-white border border-zinc-300 rounded-lg font-mono uppercase focus:outline-none focus:border-[#0A0A0B]"
+                placeholder="Coupon code (ZEEN10)"
+                className="flex-1 px-3 py-2 text-xs bg-[#F8FAFC] border border-[#E5E7EB] rounded-lg font-mono uppercase focus:outline-none focus:bg-white focus:border-[#0F766E]"
               />
               <button
                 type="button"
                 onClick={handleApplyCoupon}
-                className="inline-flex items-center gap-1 px-3.5 py-2 text-xs font-semibold border border-[#0A0A0B] text-[#0A0A0B] rounded-lg hover:bg-zinc-100"
+                className="inline-flex items-center gap-1 px-3.5 py-2 text-xs font-semibold border border-[#0F766E] text-[#0F766E] rounded-lg hover:bg-[#D1FAE5]/40"
               >
                 <Tag className="w-3.5 h-3.5" />
                 Apply
               </button>
             </div>
             {appliedCoupon && (
-              <p className="text-xs text-emerald-700 font-medium">
-                Applied {appliedCoupon.code} (−{formatCurrency(couponDiscount, settings.currencySymbol)})
+              <p className="text-xs text-[#115E59] font-semibold">
+                Applied {appliedCoupon.code} (−
+                {formatCurrency(couponDiscount, settings.currencySymbol)})
               </p>
             )}
           </div>
 
           {/* Totals Breakdown */}
-          <div className="pt-4 border-t border-zinc-200 space-y-2 text-sm">
-            <div className="flex justify-between text-zinc-600">
+          <div className="pt-4 border-t border-[#E5E7EB] space-y-2 text-sm">
+            <div className="flex justify-between text-[#64748B]">
               <span>Subtotal</span>
-              <span className="font-medium text-[#0A0A0B] tabular-nums">
+              <span className="font-semibold text-[#1F2937] tabular-nums">
                 {formatCurrency(cartSubtotal, settings.currencySymbol)}
               </span>
             </div>
             {couponDiscount > 0 && (
-              <div className="flex justify-between text-emerald-700">
-                <span>Discount</span>
-                <span className="font-medium tabular-nums">
+              <div className="flex justify-between text-[#0F766E]">
+                <span>Coupon Discount</span>
+                <span className="font-semibold tabular-nums">
                   −{formatCurrency(couponDiscount, settings.currencySymbol)}
                 </span>
               </div>
             )}
-            <div className="flex justify-between text-zinc-600">
-              <span>Shipping</span>
-              <span className="font-medium text-[#0A0A0B] tabular-nums">
+            <div className="flex justify-between text-[#64748B]">
+              <span>Delivery</span>
+              <span className="font-semibold text-[#0F766E] tabular-nums">
                 {shippingCharge + codExtra === 0
                   ? 'Free'
                   : formatCurrency(shippingCharge + codExtra, settings.currencySymbol)}
               </span>
             </div>
-            <div className="flex justify-between pt-3 border-t border-zinc-200 text-lg font-bold text-[#0A0A0B]">
-              <span>Final Total</span>
+            <div className="flex justify-between pt-3 border-t border-[#E5E7EB] text-lg font-bold text-[#1F2937]">
+              <span>Total Payable</span>
               <span className="tabular-nums">
                 {formatCurrency(finalTotal, settings.currencySymbol)}
               </span>
@@ -609,18 +674,18 @@ export function CheckoutPage() {
           <button
             type="submit"
             disabled={placingOrder || !user}
-            className="w-full py-3.5 px-5 bg-[#0A0A0B] text-white text-sm font-semibold rounded-lg hover:bg-zinc-800 transition-colors disabled:opacity-50"
+            className="w-full py-3.5 px-5 bg-[#0F766E] text-white text-sm font-semibold rounded-lg hover:bg-[#115E59] transition-colors disabled:opacity-50"
           >
             {placingOrder
-              ? 'Verifying Stock & Creating Order...'
+              ? 'Verifying Stock & Placing Order...'
               : paymentMethod === 'cod'
-              ? `Confirm COD Order (${formatCurrency(finalTotal, settings.currencySymbol)})`
+              ? `Place COD Order (${formatCurrency(finalTotal, settings.currencySymbol)})`
               : `Create Order — Awaiting Payment (${formatCurrency(finalTotal, settings.currencySymbol)})`}
           </button>
 
-          <p className="flex items-center justify-center gap-1.5 text-[11px] text-zinc-500">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
-            Atomic stock reservation &amp; GST invoice guaranteed
+          <p className="flex items-center justify-center gap-1.5 text-[11px] text-[#64748B]">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#0F766E]" />
+            Atomic stock reservation &amp; 7-Day Easy Returns guaranteed
           </p>
         </aside>
       </form>

@@ -30,7 +30,7 @@ export function generateOrderNumber(): string {
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   const rand = Math.floor(1000 + Math.random() * 9000);
-  return `KRN-${y}${m}${d}-${rand}`;
+  return `ZK-${y}${m}${d}-${rand}`;
 }
 
 export function isSafeUrl(url: string): boolean {
@@ -158,7 +158,7 @@ export function exportOrdersToCsv(orders: Order[]): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `krona-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.download = `zeenkart-orders-${new Date().toISOString().slice(0, 10)}.csv`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

@@ -123,7 +123,14 @@ export function AdminLayout() {
       subscribeHomepageSections(setHomepageSections),
       subscribeAllReviewsAdmin(setReviews),
       subscribeStoreSettings((s) => {
-        if (s) setSettings(s);
+        if (s) {
+          const isOldBrand = s.storeName?.toLowerCase().includes('krona');
+          setSettings({
+            ...DEFAULT_STORE_SETTINGS,
+            ...s,
+            storeName: isOldBrand || !s.storeName ? 'Zeenkart' : s.storeName,
+          });
+        }
       }),
     ];
     return () => {
@@ -137,7 +144,10 @@ export function AdminLayout() {
     setSeeding(true);
     try {
       await seedStarterStorefrontAdmin();
-      showToast('Starter catalog, categories, banners, coupons & settings saved to Firebase!', 'success');
+      showToast(
+        'Zeenkart multi-category catalog, banners, coupons & settings saved to Firebase!',
+        'success'
+      );
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to initialize database', 'error');
     } finally {
@@ -151,16 +161,19 @@ export function AdminLayout() {
   };
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-[#0A0A0B] text-zinc-300">
-      <div className="h-16 px-5 flex items-center justify-between border-b border-zinc-800">
-        <Link to="/admin" className="text-base font-bold text-white tracking-tight truncate">
-          {settings.storeName} Admin
+    <div className="flex flex-col h-full bg-[#115E59] text-[#D1FAE5]">
+      <div className="h-16 px-5 flex items-center justify-between border-b border-white/15">
+        <Link to="/admin" className="flex items-center gap-2.5 text-base font-bold text-white tracking-tight truncate">
+          <span className="w-7 h-7 rounded-lg bg-[#FFFDF7] text-[#115E59] font-extrabold flex items-center justify-center text-sm shrink-0">
+            Z
+          </span>
+          <span className="truncate">Zeenkart Admin</span>
         </Link>
         <button
           type="button"
           onClick={() => setSidebarOpen(false)}
           aria-label="Close sidebar"
-          className="lg:hidden p-1.5 text-zinc-400 hover:text-white"
+          className="lg:hidden p-1.5 text-[#D1FAE5] hover:text-white"
         >
           <X className="w-5 h-5" />
         </button>
@@ -178,8 +191,8 @@ export function AdminLayout() {
               className={({ isActive }) =>
                 `flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
                   isActive
-                    ? 'bg-white text-[#0A0A0B]'
-                    : 'text-zinc-400 hover:text-white hover:bg-white/10'
+                    ? 'bg-[#FFFDF7] text-[#115E59] font-semibold shadow-xs'
+                    : 'text-[#D1FAE5]/85 hover:text-white hover:bg-white/10'
                 }`
               }
             >
@@ -190,10 +203,10 @@ export function AdminLayout() {
         })}
       </nav>
 
-      <div className="p-4 border-t border-zinc-800 space-y-2">
+      <div className="p-4 border-t border-white/15 space-y-2">
         <Link
           to="/"
-          className="flex items-center justify-between px-3 py-2 text-xs font-medium text-zinc-300 hover:text-white hover:bg-white/10 rounded-lg"
+          className="flex items-center justify-between px-3 py-2 text-xs font-medium text-[#D1FAE5] hover:text-white hover:bg-white/10 rounded-lg"
         >
           <span>View Live Storefront</span>
           <ExternalLink className="w-3.5 h-3.5" />
@@ -201,7 +214,7 @@ export function AdminLayout() {
         <button
           type="button"
           onClick={handleLogout}
-          className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-zinc-400 hover:text-red-400 hover:bg-white/5 rounded-lg"
+          className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#D1FAE5]/80 hover:text-white hover:bg-white/10 rounded-lg"
         >
           <LogOut className="w-3.5 h-3.5" />
           Sign Out ({user?.email?.split('@')[0]})
@@ -229,7 +242,7 @@ export function AdminLayout() {
         seedDatabase,
       }}
     >
-      <div className="min-h-screen bg-[#F8F8F7] flex">
+      <div className="min-h-screen bg-[#F8FAFC] flex">
         {/* Desktop Sidebar */}
         <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
           {sidebarContent}
@@ -238,7 +251,7 @@ export function AdminLayout() {
         {/* Mobile Drawer Sidebar */}
         {sidebarOpen && (
           <div
-            className="fixed inset-0 z-50 lg:hidden bg-black/50 backdrop-blur-[2px] flex"
+            className="fixed inset-0 z-50 lg:hidden bg-[#1F2937]/50 backdrop-blur-[2px] flex"
             onClick={() => setSidebarOpen(false)}
           >
             <div className="w-64 h-full" onClick={(e) => e.stopPropagation()}>
@@ -249,36 +262,38 @@ export function AdminLayout() {
 
         {/* Main Content Workspace */}
         <div className="flex-1 min-w-0 flex flex-col">
-          <header className="sticky top-0 z-30 h-16 bg-white border-b border-zinc-200 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+          <header className="sticky top-0 z-30 h-16 bg-white border-b border-[#E5E7EB] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
                 aria-label="Open admin menu"
-                className="lg:hidden p-2 -ml-2 text-zinc-700 hover:bg-zinc-100 rounded-lg"
+                className="lg:hidden p-2 -ml-2 text-[#1F2937] hover:bg-[#F8FAFC] rounded-lg"
               >
                 <Menu className="w-5 h-5" />
               </button>
-              <span className="text-sm font-semibold text-[#0A0A0B] truncate">
-                Store Operations &amp; CMS
+              <span className="text-sm font-bold text-[#1F2937] truncate">
+                Zeenkart Operations &amp; CMS
               </span>
             </div>
 
             <div className="flex items-center gap-3 shrink-0">
-              {dbEmpty && (
-                <button
-                  type="button"
-                  onClick={seedDatabase}
-                  disabled={seeding}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-700 text-white text-xs font-semibold rounded-lg hover:bg-emerald-800 disabled:opacity-50 whitespace-nowrap"
-                >
-                  <Database className="w-3.5 h-3.5" />
-                  {seeding ? 'Seeding Firebase...' : 'Initialize Storefront in Firebase'}
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={seedDatabase}
+                disabled={seeding}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0F766E] text-white text-xs font-semibold rounded-lg hover:bg-[#115E59] disabled:opacity-50 whitespace-nowrap"
+              >
+                <Database className="w-3.5 h-3.5" />
+                {seeding
+                  ? 'Syncing...'
+                  : dbEmpty
+                  ? 'Initialize Zeenkart Catalog'
+                  : 'Sync Zeenkart Starter Data'}
+              </button>
               <Link
                 to="/"
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-zinc-300 rounded-lg text-zinc-700 hover:bg-zinc-50 whitespace-nowrap"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border border-[#E5E7EB] rounded-lg text-[#1F2937] hover:border-[#0F766E] hover:text-[#0F766E] whitespace-nowrap"
               >
                 Storefront
                 <ExternalLink className="w-3.5 h-3.5" />
@@ -287,16 +302,18 @@ export function AdminLayout() {
           </header>
 
           {dbEmpty && (
-            <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 lg:px-8 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-950">
+            <div className="bg-[#FFFDF7] border-b border-[#E5E7EB] px-4 sm:px-6 lg:px-8 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#1F2937]">
               <p>
-                Your Firestore database is freshly provisioned and currently empty. Click{' '}
-                <strong>Initialize Storefront in Firebase</strong> to populate starter products (including the UI7 Pro Wireless Mic), categories, banners, coupons, and settings—or add products manually below.
+                Your Firestore database is empty. Click{' '}
+                <strong className="text-[#0F766E]">Initialize Zeenkart Catalog</strong> to populate
+                the multi-category starter products, banners, coupons, and settings—or add items
+                manually below.
               </p>
               <button
                 type="button"
                 onClick={seedDatabase}
                 disabled={seeding}
-                className="px-3.5 py-1.5 bg-[#0A0A0B] text-white font-semibold rounded-lg shrink-0"
+                className="px-3.5 py-1.5 bg-[#0F766E] text-white font-semibold rounded-lg shrink-0"
               >
                 {seeding ? 'Initializing...' : 'Seed Now'}
               </button>

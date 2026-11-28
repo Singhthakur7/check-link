@@ -259,7 +259,7 @@ async function startServer() {
   // SEO sitemap.xml
   app.get('/sitemap.xml', (req, res) => {
     const origin = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
-    const staticRoutes = ['/', '/shop', '/track-order', '/product/wireless-mic-ui7', '/s/krona-gadgets/wireless-mic/ui7'];
+    const staticRoutes = ['/', '/shop', '/track-order', '/product/wireless-mic-ui7', '/s/zeenkart/wireless-mic/ui7'];
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${staticRoutes
@@ -290,7 +290,7 @@ ${staticRoutes
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Krona Audio & Tech server listening on http://0.0.0.0:${PORT}`);
+    console.log(`Zeenkart storefront server listening on http://0.0.0.0:${PORT}`);
   });
 }
 

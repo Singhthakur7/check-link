@@ -4,14 +4,25 @@
   --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-zk-primary: #0F766E;
+  --color-zk-primary-dark: #115E59;
+  --color-zk-accent: #D1FAE5;
+  --color-zk-ivory: #FFFDF7;
+  --color-zk-bg: #F8FAFC;
+  --color-zk-surface: #FFFFFF;
+  --color-zk-text: #1F2937;
+  --color-zk-muted: #64748B;
+  --color-zk-sale: #E85D4F;
+  --color-zk-border: #E5E7EB;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
-    color: #0a0a0b;
-    background-color: #ffffff;
+    color: #1F2937;
+    background-color: #F8FAFC;
   }
 
   h1, h2, h3, h4, h5, h6 {
@@ -22,9 +33,23 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
 }
 
-/* Smooth custom scrollbar for desktop tables & drawers */
+/* Hide scrollbars cleanly for touch-scrollable mobile strips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Subtle scrollbar for desktop panels */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -35,10 +60,10 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #d4d4d8;
+  background: #CBD5E1;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #a1a1aa;
+  background: #94A3B8;
 }

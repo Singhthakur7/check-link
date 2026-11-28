@@ -1,98 +1,141 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Heart, ShoppingBag, Trash2 } from 'lucide-react';
+import { Heart, ShoppingBag, Star, Trash2 } from 'lucide-react';
 import { EmptyState, SafeImage } from '../components/ui/CommonUI';
 import { useStore } from '../context/StoreContext';
 import { useDocumentSeo } from '../hooks/useDocumentTitle';
-import { formatCurrency } from '../utils/format';
+import { formatCurrency, getDiscountPercent } from '../utils/format';
 
 export function WishlistPage() {
-  const { products, wishlistIds, toggleWishlist, addToCart, setCartDrawerOpen, settings } = useStore();
+  const { products, wishlistIds, toggleWishlist, addToCart, setCartDrawerOpen, settings } =
+    useStore();
 
   useDocumentSeo({
-    title: `Saved Wishlist — ${settings.storeName}`,
+    title: `My Wishlist — ${settings.storeName}`,
   });
 
   const savedProducts = products.filter((p) => wishlistIds.includes(p.id));
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-      <div className="pb-6 border-b border-zinc-200 mb-8">
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0A0A0B]">
-          Saved Wishlist
-        </h1>
-        <p className="text-sm text-zinc-600 mt-1 tabular-nums">
-          {savedProducts.length} saved item{savedProducts.length === 1 ? '' : 's'}
-        </p>
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-10">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pb-5 border-b border-[#E5E7EB] mb-7">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1F2937]">
+            My Wishlist
+          </h1>
+          <p className="text-xs sm:text-sm text-[#64748B] mt-1 tabular-nums">
+            {savedProducts.length} saved item{savedProducts.length === 1 ? '' : 's'}
+          </p>
+        </div>
+        <Link
+          to="/shop"
+          className="text-xs sm:text-sm font-semibold text-[#0F766E] hover:text-[#115E59]"
+        >
+          ← Continue Shopping
+        </Link>
       </div>
 
       {savedProducts.length === 0 ? (
-        <EmptyState
-          icon={<Heart className="w-6 h-6" />}
-          title="Your wishlist is empty"
-          description="Tap the heart icon on any product to save it here for quick access."
-          action={
-            <Link
-              to="/shop"
-              className="inline-block px-6 py-3 bg-[#0A0A0B] text-white text-sm font-semibold rounded-lg"
-            >
-              Browse Products
-            </Link>
-          }
-        />
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {savedProducts.map((product) => (
-            <div
-              key={product.id}
-              className="border border-zinc-200 rounded-xl overflow-hidden bg-white flex flex-col"
-            >
-              <Link to={`/product/${product.slug}`} className="aspect-square bg-[#F6F6F4] block overflow-hidden">
-                <SafeImage
-                  src={product.images[0]}
-                  alt={product.name}
-                  optimizeWidth={500}
-                  className="w-full h-full object-cover"
-                />
+        <div className="bg-white border border-[#E5E7EB] rounded-2xl p-8 sm:p-12">
+          <EmptyState
+            icon={<Heart className="w-6 h-6" />}
+            title="Your wishlist is empty"
+            description="Tap the heart icon on any fashion, home, beauty, or tech product to save it for later."
+            action={
+              <Link
+                to="/shop"
+                className="inline-block px-6 py-3 bg-[#0F766E] text-white text-sm font-semibold rounded-lg hover:bg-[#115E59]"
+              >
+                Explore Products
               </Link>
-              <div className="p-4 flex flex-col flex-1">
-                <p className="text-xs text-zinc-500">{product.brand}</p>
-                <Link
-                  to={`/product/${product.slug}`}
-                  className="text-sm font-semibold text-[#0A0A0B] line-clamp-2 mt-0.5 hover:underline"
-                >
-                  {product.name}
-                </Link>
-                <p className="text-base font-bold text-[#0A0A0B] tabular-nums mt-2">
-                  {formatCurrency(product.salePrice, settings.currencySymbol)}
-                </p>
-
-                <div className="mt-auto pt-4 flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={product.stock <= 0}
-                    onClick={() => {
-                      addToCart(product, 1);
-                      toggleWishlist(product.id);
-                      setCartDrawerOpen(true);
-                    }}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-[#0A0A0B] text-white text-xs font-semibold rounded-lg hover:bg-zinc-800 disabled:opacity-50"
-                  >
-                    <ShoppingBag className="w-3.5 h-3.5" />
-                    Move to Bag
-                  </button>
+            }
+          />
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+          {savedProducts.map((product) => {
+            const discount = getDiscountPercent(product.price, product.salePrice);
+            const outOfStock = product.stock <= 0;
+            return (
+              <div
+                key={product.id}
+                className="border border-[#E5E7EB] rounded-xl overflow-hidden bg-white flex flex-col hover:border-[#0F766E]/40 transition-colors"
+              >
+                <div className="relative aspect-square bg-[#F8FAFC] overflow-hidden">
+                  <Link to={`/product/${product.slug}`} className="block w-full h-full">
+                    <SafeImage
+                      src={product.images[0]}
+                      alt={product.name}
+                      optimizeWidth={500}
+                      className="w-full h-full object-cover"
+                    />
+                  </Link>
                   <button
                     type="button"
                     onClick={() => toggleWishlist(product.id)}
                     aria-label="Remove from wishlist"
-                    className="p-2 border border-zinc-300 text-zinc-500 hover:text-red-600 rounded-lg"
+                    className="absolute top-2.5 right-2.5 w-8 h-8 rounded-lg bg-white/95 border border-[#E5E7EB] text-[#64748B] hover:text-[#E85D4F] flex items-center justify-center"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
+
+                <div className="p-3 sm:p-4 flex flex-col flex-1">
+                  <div className="flex items-center justify-between gap-1 text-[11px] text-[#64748B]">
+                    <span className="truncate font-medium">{product.brand}</span>
+                    {product.rating && (
+                      <span className="inline-flex items-center gap-0.5 bg-[#D1FAE5] text-[#115E59] font-semibold px-1.5 py-0.5 rounded">
+                        {product.rating.toFixed(1)}
+                        <Star className="w-2.5 h-2.5 fill-[#0F766E] text-[#0F766E]" />
+                      </span>
+                    )}
+                  </div>
+
+                  <Link
+                    to={`/product/${product.slug}`}
+                    className="text-xs sm:text-sm font-semibold text-[#1F2937] line-clamp-2 mt-1 hover:text-[#0F766E]"
+                  >
+                    {product.name}
+                  </Link>
+
+                  <div className="flex items-baseline flex-wrap gap-1.5 mt-2">
+                    <span className="text-sm sm:text-base font-bold text-[#1F2937] tabular-nums">
+                      {formatCurrency(product.salePrice, settings.currencySymbol)}
+                    </span>
+                    {discount > 0 && (
+                      <span className="text-xs font-bold text-[#E85D4F] tabular-nums">
+                        {discount}% off
+                      </span>
+                    )}
+                  </div>
+
+                  <p
+                    className={`text-[11px] font-medium mt-1 ${
+                      outOfStock ? 'text-[#E85D4F]' : 'text-[#0F766E]'
+                    }`}
+                  >
+                    {outOfStock ? 'Currently Out of Stock' : 'In Stock'}
+                  </p>
+
+                  <div className="mt-auto pt-3">
+                    <button
+                      type="button"
+                      disabled={outOfStock}
+                      onClick={() => {
+                        addToCart(product, 1);
+                        toggleWishlist(product.id);
+                        setCartDrawerOpen(true);
+                      }}
+                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-[#0F766E] text-white text-xs font-semibold rounded-lg hover:bg-[#115E59] disabled:bg-[#E5E7EB] disabled:text-[#64748B]"
+                    >
+                      <ShoppingBag className="w-3.5 h-3.5" />
+                      {outOfStock ? 'Sold Out' : 'Move to Cart'}
+                    </button>
+                  </div>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
