@@ -5,15 +5,18 @@
   --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-zk-primary: #0F766E;
-  --color-zk-primary-dark: #115E59;
-  --color-zk-accent: #D1FAE5;
+  --color-zk-primary: #9F2089;
+  --color-zk-primary-dark: #7A1668;
+  --color-zk-plum: #230820;
+  --color-zk-accent: #FCE7F3;
+  --color-zk-soft-pink: #FDF2F8;
   --color-zk-ivory: #FFFDF7;
-  --color-zk-bg: #F8FAFC;
+  --color-zk-bg: #F4F5F7;
   --color-zk-surface: #FFFFFF;
   --color-zk-text: #1F2937;
   --color-zk-muted: #64748B;
-  --color-zk-sale: #E85D4F;
+  --color-zk-sale: #038D63;
+  --color-zk-green: #038D63;
   --color-zk-border: #E5E7EB;
 }
 
@@ -22,7 +25,7 @@
     font-family: var(--font-sans);
     scroll-behavior: smooth;
     color: #1F2937;
-    background-color: #F8FAFC;
+    background-color: #F4F5F7;
   }
 
   h1, h2, h3, h4, h5, h6 {
@@ -66,4 +69,19 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: #94A3B8;
+}
+
+@keyframes zk-pulse-glow {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.92;
+  }
+}
+
+.animate-zk-logo {
+  animation: zk-pulse-glow 1.8s ease-in-out infinite;
 }

@@ -1,7 +1,7 @@
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { AdminProtectedRoute, ProtectedRoute } from './components/ProtectedRoute';
+import { AdminProtectedRoute } from './components/ProtectedRoute';
 import { LoadingSkeleton } from './components/ui/CommonUI';
 import { AuthProvider } from './context/AuthContext';
 import { StoreProvider } from './context/StoreContext';
@@ -10,12 +10,15 @@ import { StoreLayout } from './layouts/StoreLayout';
 import { AccountPage } from './pages/AccountPage';
 import { ForgotPasswordPage, LoginPage, SignupPage } from './pages/AuthPages';
 import { CartPage } from './pages/CartPage';
+import { CategoriesPage } from './pages/CategoriesPage';
 import { CheckoutPage } from './pages/CheckoutPage';
 import { HomePage } from './pages/HomePage';
+import { OrdersPage } from './pages/OrdersPage';
 import { OrderTrackingPage } from './pages/OrderTrackingPage';
 import { PolicyPage } from './pages/PolicyPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
 import { ShopPage } from './pages/ShopPage';
+import { WalletPage } from './pages/WalletPage';
 import { WishlistPage } from './pages/WishlistPage';
 
 // Code-split Admin Dashboard bundle for fast customer storefront Core Web Vitals
@@ -80,9 +83,13 @@ export default function App() {
                 {/* Customer Storefront Routes */}
                 <Route element={<StoreLayout />}>
                   <Route path="/" element={<HomePage />} />
+                  <Route path="/categories" element={<CategoriesPage />} />
                   <Route path="/shop" element={<ShopPage />} />
+                  <Route path="/orders" element={<OrdersPage />} />
+                  <Route path="/wallet" element={<WalletPage />} />
+                  <Route path="/account" element={<AccountPage />} />
                   <Route path="/product/:slug" element={<ProductDetailPage />} />
-                  {/* Reference URL structure alias: /s/:store/:category/:slug (e.g. /s/krona-gadgets/wireless-mic/ui7) */}
+                  {/* Reference URL structure alias: /s/:store/:category/:slug */}
                   <Route path="/s/:store/:category/:slug" element={<ProductDetailPage />} />
                   <Route path="/cart" element={<CartPage />} />
                   <Route path="/checkout" element={<CheckoutPage />} />
@@ -93,14 +100,6 @@ export default function App() {
                   <Route path="/signup" element={<SignupPage />} />
                   <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                   <Route path="/policy/:type" element={<PolicyPage />} />
-                  <Route
-                    path="/account"
-                    element={
-                      <ProtectedRoute>
-                        <AccountPage />
-                      </ProtectedRoute>
-                    }
-                  />
                 </Route>
 
                 {/* Verified Admin Dashboard Routes (Code Split) */}

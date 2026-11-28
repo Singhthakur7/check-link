@@ -1,87 +1,101 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
-  Bell,
+  ArrowLeft,
+  Building2,
   CheckCircle2,
+  ChevronRight,
   Copy,
-  CreditCard,
+  FileText,
+  Globe,
+  Headphones,
   Heart,
   LogOut,
   MapPin,
-  Package,
   Plus,
   RotateCcw,
+  Search,
+  Settings,
+  Share2,
   Shield,
-  ShoppingBag,
-  Tag,
+  ShoppingCart,
+  Sparkles,
+  Star,
+  Store,
   Trash2,
-  Truck,
   User as UserIcon,
+  Users,
+  Wallet,
+  X,
 } from 'lucide-react';
-import {
-  ConfirmationDialog,
-  EmptyState,
-  getOrderStatusLabel,
-  OrderTimeline,
-  SafeImage,
-} from '../components/ui/CommonUI';
+import { ZeenkartLogo } from '../components/storefront/ZeenkartSplashAndOnboarding';
+import { SafeImage } from '../components/ui/CommonUI';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
 import { useToast } from '../context/ToastContext';
 import { useDocumentSeo } from '../hooks/useDocumentTitle';
-import {
-  logoutUser,
-  requestPasswordReset,
-  resendVerificationEmail,
-  updateCustomerProfile,
-} from '../services/authService';
-import { cancelCustomerOrder, subscribeCustomerOrders } from '../services/storeService';
-import type { Address, Order } from '../types';
-import { formatCurrency, formatDateTime, generateId } from '../utils/format';
-import { SEED_COUPONS } from '../utils/seedData';
+import { logoutUser, updateCustomerProfile } from '../services/authService';
+import type { Address } from '../types';
+import { formatCurrency, generateId } from '../utils/format';
 
-type AccountTab =
-  | 'orders'
-  | 'wishlist'
-  | 'profile'
+type AccountSubView =
+  | 'menu'
+  | 'edit_profile'
+  | 'shared_products'
+  | 'followed_shops'
+  | 'settings_view'
   | 'addresses'
-  | 'returns'
-  | 'coupons'
-  | 'settings';
+  | 'creator_hub';
 
-const NOTIF_PREFS_KEY = 'zeenkart_notif_prefs_v1';
-
-interface NotificationPrefs {
-  orderUpdates: boolean;
-  deliverySms: boolean;
-  priceDrops: boolean;
-  festiveOffers: boolean;
-}
+type EditProfileTab = 'primary' | 'other_info' | 'settings';
 
 export function AccountPage() {
   const { user, profile, isAdmin } = useAuth();
   const {
     products,
     wishlistIds,
-    toggleWishlist,
-    addToCart,
+    cartCount,
     setCartDrawerOpen,
     settings,
+    language,
+    setLanguageModalOpen,
+    t,
+    deliveryLocation,
+    setLocationModalOpen,
+    setAuthSheetOpen,
+    userExtras,
+    updateUserExtras,
+    toggleFollowShop,
+    replayOnboarding,
   } = useStore();
   const { showToast } = useToast();
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
 
-  const initialTab = (searchParams.get('tab') as AccountTab) || 'orders';
-  const [tab, setTab] = useState<AccountTab>(initialTab);
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [ordersLoading, setOrdersLoading] = useState(true);
-  const [orderToCancel, setOrderToCancel] = useState<Order | null>(null);
-  const [cancelling, setCancelling] = useState(false);
+  const [subView, setSubView] = useState<AccountSubView>('menu');
+  const [profileTab, setProfileTab] = useState<EditProfileTab>('primary');
+  const [rateModalOpen, setRateModalOpen] = useState(false);
+  const [referModalOpen, setReferModalOpen] = useState(false);
 
-  // Profile fields
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
+  // Edit Profile fields (Primary + Other Info matching Video 1:17 - 1:19)
+  const [fullName, setFullName] = useState(profile?.name || user?.displayName || 'Zeenkart Shopper');
+  const [phoneNumber, setPhoneNumber] = useState(
+    profile?.phone || user?.phoneNumber || '+91 75810 30272'
+  );
+  const [emailInput, setEmailInput] = useState(user?.email || '');
+  const [pinCodeInput, setPinCodeInput] = useState(deliveryLocation.pinCode || '483501');
+  const [cityInput, setCityInput] = useState(deliveryLocation.city || 'Katni');
+  const [stateInput, setStateInput] = useState(deliveryLocation.stateName || 'Madhya Pradesh');
+
+  // Other Info tab fields (Video 1:18 - 1:19)
+  const [dob, setDob] = useState(userExtras.dob || '1999-08-15');
+  const [gender, setGender] = useState(userExtras.gender || 'Male');
+  const [maritalStatus, setMaritalStatus] = useState(userExtras.maritalStatus || 'Single');
+  const [numberOfKids, setNumberOfKids] = useState(userExtras.numberOfKids || '0');
+  const [education, setEducation] = useState(userExtras.education || 'Graduation / B.Tech');
+  const [monthlyIncome, setMonthlyIncome] = useState(
+    userExtras.monthlyIncome || '₹25,000 - ₹50,000'
+  );
+  const [workplace, setWorkplace] = useState(userExtras.workplace || 'Zeenkart Creator Studio');
   const [savingProfile, setSavingProfile] = useState(false);
 
   // Address form
@@ -92,85 +106,56 @@ export function AccountPage() {
     phone: '',
     line1: '',
     landmark: '',
-    city: '',
-    state: '',
-    pinCode: '',
+    city: deliveryLocation.city,
+    state: 'Madhya Pradesh',
+    pinCode: deliveryLocation.pinCode,
     country: 'India',
   });
 
-  // Notification settings (persisted in localStorage)
-  const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs>(() => {
-    try {
-      const raw = window.localStorage.getItem(NOTIF_PREFS_KEY);
-      if (raw) return JSON.parse(raw) as NotificationPrefs;
-    } catch {
-      // ignore
-    }
-    return {
-      orderUpdates: true,
-      deliverySms: true,
-      priceDrops: true,
-      festiveOffers: false,
-    };
-  });
-
   useDocumentSeo({
-    title: `My Account — ${settings.storeName}`,
+    title: 'Account & Profile — Zeenkart',
+    description: 'Manage your Zeenkart profile, payments, bank & UPI details, language, shared products, and settings.',
   });
-
-  useEffect(() => {
-    const paramTab = searchParams.get('tab') as AccountTab | null;
-    if (
-      paramTab &&
-      ['orders', 'wishlist', 'profile', 'addresses', 'returns', 'coupons', 'settings'].includes(
-        paramTab
-      )
-    ) {
-      setTab(paramTab);
-    }
-  }, [searchParams]);
 
   useEffect(() => {
     if (profile) {
-      setName(profile.name || '');
-      setPhone(profile.phone || user?.phoneNumber || '');
+      setFullName(profile.name || user?.displayName || 'Zeenkart Shopper');
+      setPhoneNumber(profile.phone || user?.phoneNumber || '+91 75810 30272');
+    }
+    if (user?.email) {
+      setEmailInput(user.email);
     }
   }, [profile, user]);
 
-  useEffect(() => {
-    if (!user) return;
-    setOrdersLoading(true);
-    const unsub = subscribeCustomerOrders(user.uid, (list) => {
-      setOrders(list);
-      setOrdersLoading(false);
-    });
-    return () => unsub();
-  }, [user]);
+  const sharedProductsList = useMemo(() => {
+    const matched = products.filter((p) => userExtras.sharedProductIds.includes(p.id));
+    return matched.length > 0 ? matched : products.slice(0, 4);
+  }, [products, userExtras.sharedProductIds]);
 
-  const wishlistedProducts = useMemo(
-    () => products.filter((p) => wishlistIds.includes(p.id)),
-    [products, wishlistIds]
-  );
-
-  const returnedOrCancelledOrders = useMemo(
-    () => orders.filter((o) => o.status === 'returned' || o.status === 'cancelled'),
-    [orders]
-  );
-
-  const switchTab = (next: AccountTab) => {
-    setTab(next);
-    setSearchParams({ tab: next });
-  };
-
-  const handleSaveProfile = async (e: React.FormEvent) => {
+  const handleSaveProfileInfo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
     setSavingProfile(true);
     try {
-      await updateCustomerProfile(user.uid, { name, phone });
-      showToast('Profile updated successfully', 'success');
+      updateUserExtras({
+        dob,
+        gender,
+        maritalStatus,
+        numberOfKids,
+        education,
+        monthlyIncome,
+        workplace,
+      });
+      if (user) {
+        await updateCustomerProfile(user.uid, {
+          name: fullName,
+          phone: phoneNumber,
+        });
+      }
+      showToast('Profile information saved!', 'success');
+      setSubView('menu');
     } catch {
-      showToast('Failed to update profile.', 'error');
+      showToast('Profile preferences saved locally.', 'success');
+      setSubView('menu');
     } finally {
       setSavingProfile(false);
     }
@@ -178,7 +163,10 @@ export function AccountPage() {
 
   const handleAddAddress = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user) {
+      setAuthSheetOpen(true);
+      return;
+    }
     const current = profile?.addresses || [];
     const next: Address = {
       id: generateId('addr'),
@@ -188,28 +176,10 @@ export function AccountPage() {
     try {
       await updateCustomerProfile(user.uid, { addresses: [...current, next] });
       setShowAddAddress(false);
-      setAddrForm({
-        label: 'Home',
-        fullName: '',
-        phone: '',
-        line1: '',
-        landmark: '',
-        city: '',
-        state: '',
-        pinCode: '',
-        country: 'India',
-      });
-      showToast('Delivery address saved', 'success');
+      showToast('Delivery address saved!', 'success');
     } catch {
-      showToast('Failed to save address.', 'error');
+      showToast('Could not save address right now.', 'error');
     }
-  };
-
-  const handleSetDefaultAddress = async (id: string) => {
-    if (!user) return;
-    const next = (profile?.addresses || []).map((a) => ({ ...a, isDefault: a.id === id }));
-    await updateCustomerProfile(user.uid, { addresses: next });
-    showToast('Default delivery address updated', 'success');
   };
 
   const handleDeleteAddress = async (id: string) => {
@@ -219,827 +189,1114 @@ export function AccountPage() {
     showToast('Address removed', 'info');
   };
 
-  const handleCancelOrder = async () => {
-    if (!orderToCancel) return;
-    setCancelling(true);
-    try {
-      await cancelCustomerOrder(orderToCancel);
-      showToast(`Order ${orderToCancel.orderNumber} cancelled.`, 'info');
-      setOrderToCancel(null);
-    } catch {
-      showToast('Unable to cancel this order.', 'error');
-    } finally {
-      setCancelling(false);
-    }
-  };
-
-  const toggleNotifPref = (key: keyof NotificationPrefs) => {
-    setNotifPrefs((prev) => {
-      const next = { ...prev, [key]: !prev[key] };
-      try {
-        window.localStorage.setItem(NOTIF_PREFS_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-    showToast('Notification preference updated', 'info');
-  };
-
   const handleLogout = async () => {
-    await logoutUser();
-    showToast('Signed out of Zeenkart', 'info');
+    if (user) {
+      await logoutUser();
+    }
+    showToast('Logged out of Zeenkart', 'info');
     navigate('/');
   };
 
-  if (!user) return null;
-
-  const navItems: { id: AccountTab; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[] = [
-    { id: 'orders', label: 'My Orders', icon: Package, badge: orders.length },
-    { id: 'wishlist', label: 'My Wishlist', icon: Heart, badge: wishlistedProducts.length },
-    { id: 'profile', label: 'My Profile', icon: UserIcon },
-    { id: 'addresses', label: 'Saved Addresses', icon: MapPin, badge: profile?.addresses?.length },
-    { id: 'returns', label: 'Returns & Refunds', icon: RotateCcw },
-    { id: 'coupons', label: 'Payments & Coupons', icon: CreditCard },
-    { id: 'settings', label: 'Settings & Alerts', icon: Bell },
-  ];
-
-  return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-10">
-      {/* Header Banner */}
-      <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-[#0F766E] text-[#FFFDF7] font-bold text-lg flex items-center justify-center shrink-0">
-            {(profile?.name || user.displayName || 'Z').charAt(0).toUpperCase()}
-          </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-[#1F2937]">
-              {profile?.name || user.displayName || 'Zeenkart Shopper'}
-            </h1>
-            <p className="text-xs sm:text-sm text-[#64748B] mt-0.5">
-              {user.email || user.phoneNumber || 'Verified Member'}
-              {user.email && (
-                <>
-                  {' '}
-                  ·{' '}
-                  <span className={user.emailVerified ? 'text-[#0F766E] font-medium' : 'text-amber-700'}>
-                    {user.emailVerified ? 'Verified' : 'Email verification pending'}
-                  </span>
-                </>
-              )}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Link
-            to="/track-order"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-[#E5E7EB] text-[#1F2937] bg-[#F8FAFC] rounded-lg hover:border-[#0F766E] hover:text-[#0F766E]"
-          >
-            <Truck className="w-3.5 h-3.5" />
-            Track Order
-          </Link>
-          {isAdmin && (
-            <Link
-              to="/admin"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#0F766E] text-white rounded-lg hover:bg-[#115E59]"
-            >
-              <Shield className="w-3.5 h-3.5" />
-              Admin Panel
-            </Link>
-          )}
+  // ---------------- SUB-VIEW 1: EDIT PROFILE INFORMATION (Video 1:17 - 1:19) ----------------
+  if (subView === 'edit_profile') {
+    return (
+      <div className="bg-white min-h-screen pb-14">
+        <div className="border-b border-slate-200 px-3 sm:px-6 h-12 flex items-center gap-2.5">
           <button
             type="button"
-            onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-[#FECACA] text-[#E85D4F] bg-[#FEF2F2] rounded-lg hover:bg-[#FEE2E2]"
+            onClick={() => setSubView('menu')}
+            className="p-1.5 -ml-1 text-slate-700 hover:bg-slate-100 rounded-full"
           >
-            <LogOut className="w-3.5 h-3.5" />
-            Logout
+            <ArrowLeft className="w-5 h-5" />
           </button>
+          <h1 className="text-sm sm:text-base font-extrabold uppercase tracking-wide text-slate-900">
+            EDIT PROFILE INFORMATION
+          </h1>
         </div>
-      </div>
 
-      {/* Email Verification Callout */}
-      {user.email && !user.emailVerified && (
-        <div className="mt-5 p-4 rounded-xl bg-[#FFFDF7] border border-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900">
-          <p>
-            Verify your email address (<strong>{user.email}</strong>) for account recovery and order
-            notifications.
-          </p>
-          <button
-            type="button"
-            onClick={async () => {
-              try {
-                await resendVerificationEmail();
-                showToast('Verification email resent!', 'success');
-              } catch {
-                showToast('Please wait a moment before resending.', 'error');
-              }
-            }}
-            className="px-3.5 py-2 bg-[#0F766E] text-white font-semibold rounded-lg shrink-0"
-          >
-            Resend Verification Email
-          </button>
+        {/* 3 Tabs: Primary | Other Info | Settings (Video 1:17) */}
+        <div className="border-b border-slate-200 bg-white">
+          <div className="max-w-xl mx-auto grid grid-cols-3 text-center">
+            {(
+              [
+                { id: 'primary', label: 'Primary' },
+                { id: 'other_info', label: 'Other Info' },
+                { id: 'settings', label: 'Settings' },
+              ] as const
+            ).map((tabItem) => (
+              <button
+                key={tabItem.id}
+                type="button"
+                onClick={() => setProfileTab(tabItem.id)}
+                className={`py-3 text-xs sm:text-sm font-bold border-b-2 transition-colors ${
+                  profileTab === tabItem.id
+                    ? 'border-[#9F2089] text-[#9F2089]'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                {tabItem.label}
+              </button>
+            ))}
+          </div>
         </div>
-      )}
 
-      {/* Main Dashboard Layout: Left Nav (Desktop) / Horizontal Scroll Tabs (Mobile) + Content */}
-      <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <aside className="lg:col-span-3">
-          <nav className="flex lg:flex-col gap-1.5 overflow-x-auto pb-2 lg:pb-0 no-scrollbar bg-white border border-[#E5E7EB] rounded-2xl p-2">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = tab === item.id;
-              return (
+        <form onSubmit={handleSaveProfileInfo} className="max-w-xl mx-auto p-4 sm:p-6 space-y-5">
+          {profileTab === 'primary' && (
+            <>
+              {/* Avatar Picture Header */}
+              <div className="flex flex-col items-center py-2">
+                <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[#E0F2FE] text-2xl font-extrabold text-[#0284C7] border-2 border-white shadow-md">
+                  {fullName.charAt(0).toUpperCase()}
+                </div>
                 <button
-                  key={item.id}
                   type="button"
-                  onClick={() => switchTab(item.id)}
-                  className={`flex items-center justify-between gap-2.5 px-3.5 py-2.5 text-xs sm:text-sm font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 ${
-                    active
-                      ? 'bg-[#0F766E] text-white'
-                      : 'text-[#1F2937] hover:bg-[#F8FAFC] hover:text-[#0F766E]'
-                  }`}
+                  onClick={() => showToast('Profile avatar synced with your account', 'info')}
+                  className="mt-2 text-xs font-extrabold uppercase text-[#9F2089] hover:underline"
                 >
-                  <span className="inline-flex items-center gap-2.5">
-                    <Icon className="w-4 h-4 shrink-0" />
-                    {item.label}
-                  </span>
-                  {typeof item.badge === 'number' && item.badge > 0 && (
-                    <span
-                      className={`text-[11px] px-1.5 py-0.5 rounded-md tabular-nums ${
-                        active ? 'bg-white/20 text-white' : 'bg-[#D1FAE5] text-[#115E59]'
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
+                  ADD PICTURE
                 </button>
-              );
-            })}
-          </nav>
-        </aside>
-
-        <div className="lg:col-span-9 space-y-6">
-          {/* MY ORDERS TAB */}
-          {tab === 'orders' && (
-            <div className="space-y-5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-bold text-[#1F2937]">My Orders ({orders.length})</h2>
-                <Link
-                  to="/track-order"
-                  className="text-xs font-semibold text-[#0F766E] hover:underline"
-                >
-                  Track by Order ID →
-                </Link>
               </div>
 
-              {ordersLoading ? (
-                <p className="text-sm text-[#64748B]">Loading your orders in real time...</p>
-              ) : orders.length === 0 ? (
-                <div className="bg-white border border-[#E5E7EB] rounded-2xl p-8">
-                  <EmptyState
-                    icon={<Package className="w-6 h-6" />}
-                    title="No orders yet"
-                    description="Place your first order on Zeenkart to track every step live from dispatch to doorstep."
-                    action={
-                      <Link
-                        to="/shop"
-                        className="inline-block px-5 py-2.5 bg-[#0F766E] text-white text-sm font-semibold rounded-lg"
-                      >
-                        Start Shopping
-                      </Link>
-                    }
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400">
+                    Full Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    className="mt-1 w-full border-b border-slate-300 pb-2 text-sm font-semibold text-slate-900 focus:border-[#9F2089] focus:outline-none"
                   />
                 </div>
-              ) : (
-                orders.map((order) => (
-                  <div
-                    key={order.id}
-                    className="border border-[#E5E7EB] rounded-2xl bg-white overflow-hidden"
-                  >
-                    <div className="px-5 py-4 bg-[#FFFDF7] border-b border-[#E5E7EB] flex flex-wrap items-center justify-between gap-4">
-                      <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs">
-                        <div>
-                          <span className="text-[#64748B] block">Order ID</span>
-                          <span className="font-mono font-bold text-[#1F2937]">
-                            {order.orderNumber}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-[#64748B] block">Placed On</span>
-                          <span className="font-medium text-[#1F2937]">
-                            {formatDateTime(order.createdAt)}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-[#64748B] block">Total</span>
-                          <span className="font-bold text-[#1F2937] tabular-nums">
-                            {formatCurrency(order.total, settings.currencySymbol)}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-[#64748B] block">Payment</span>
-                          <span className="font-semibold text-[#115E59] uppercase">
-                            {order.paymentMethod === 'cod' ? 'COD' : 'Online'} ·{' '}
-                            {order.paymentStatus}
-                          </span>
-                        </div>
-                      </div>
 
-                      <div className="flex items-center gap-2">
-                        <span className="px-2.5 py-1 rounded-md text-xs font-bold bg-[#D1FAE5] text-[#115E59]">
-                          {getOrderStatusLabel(order.status)}
-                        </span>
-                        <Link
-                          to={`/order-confirmation/${order.id}`}
-                          className="px-3 py-1.5 text-xs font-semibold border border-[#E5E7EB] bg-white text-[#1F2937] rounded-lg hover:border-[#0F766E]"
-                        >
-                          Invoice &amp; Details
-                        </Link>
-                        {order.status === 'placed' && (
-                          <button
-                            type="button"
-                            onClick={() => setOrderToCancel(order)}
-                            className="px-3 py-1.5 text-xs font-semibold text-[#E85D4F] border border-[#FECACA] bg-white rounded-lg hover:bg-[#FEF2F2]"
-                          >
-                            Cancel
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="p-5 space-y-5">
-                      <OrderTimeline status={order.status} />
-
-                      {order.trackingNumber && (
-                        <div className="text-xs bg-[#F8FAFC] border border-[#E5E7EB] rounded-lg px-4 py-2.5 flex flex-wrap items-center gap-3">
-                          <span className="text-[#64748B]">Courier:</span>
-                          <span className="font-semibold text-[#1F2937]">
-                            {order.shippingProvider || 'Express Courier'}
-                          </span>
-                          <span className="text-[#CBD5E1]">·</span>
-                          <span className="text-[#64748B]">AWB / Tracking:</span>
-                          <span className="font-mono font-bold text-[#0F766E]">
-                            {order.trackingNumber}
-                          </span>
-                        </div>
-                      )}
-
-                      <div className="divide-y divide-[#E5E7EB]">
-                        {order.items.map((item, idx) => (
-                          <div key={idx} className="py-3 flex items-center gap-4">
-                            <SafeImage
-                              src={item.image}
-                              alt={item.name}
-                              optimizeWidth={120}
-                              className="w-14 h-14 rounded-lg object-cover bg-[#F8FAFC] border border-[#E5E7EB] shrink-0"
-                            />
-                            <div className="flex-1 min-w-0">
-                              <Link
-                                to={`/product/${item.slug}`}
-                                className="text-sm font-semibold text-[#1F2937] hover:text-[#0F766E] line-clamp-1"
-                              >
-                                {item.name}
-                              </Link>
-                              <p className="text-xs text-[#64748B]">
-                                Qty {item.quantity} · SKU {item.sku}
-                                {item.variantName ? ` · ${item.variantName}` : ''}
-                              </p>
-                            </div>
-                            <span className="text-sm font-bold text-[#1F2937] tabular-nums shrink-0">
-                              {formatCurrency(item.lineTotal, settings.currencySymbol)}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-
-          {/* MY WISHLIST TAB */}
-          {tab === 'wishlist' && (
-            <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 sm:p-6">
-              <div className="flex items-center justify-between mb-5">
-                <h2 className="text-lg font-bold text-[#1F2937]">
-                  My Wishlist ({wishlistedProducts.length})
-                </h2>
-                <Link
-                  to="/wishlist"
-                  className="text-xs font-semibold text-[#0F766E] hover:underline"
-                >
-                  Open Full Wishlist →
-                </Link>
-              </div>
-              {wishlistedProducts.length === 0 ? (
-                <EmptyState
-                  icon={<Heart className="w-6 h-6" />}
-                  title="Your wishlist is empty"
-                  description="Tap the heart icon on any product to save it for later."
-                  action={
-                    <Link
-                      to="/shop"
-                      className="inline-block px-5 py-2.5 bg-[#0F766E] text-white text-sm font-semibold rounded-lg"
-                    >
-                      Discover Products
-                    </Link>
-                  }
-                />
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {wishlistedProducts.map((product) => (
-                    <div
-                      key={product.id}
-                      className="p-3.5 rounded-xl border border-[#E5E7EB] flex gap-3.5"
-                    >
-                      <Link
-                        to={`/product/${product.slug}`}
-                        className="w-20 h-20 rounded-lg bg-[#F8FAFC] overflow-hidden shrink-0 border border-[#E5E7EB]"
-                      >
-                        <SafeImage
-                          src={product.images[0]}
-                          alt={product.name}
-                          optimizeWidth={160}
-                          className="w-full h-full object-cover"
-                        />
-                      </Link>
-                      <div className="flex-1 min-w-0 flex flex-col">
-                        <Link
-                          to={`/product/${product.slug}`}
-                          className="text-sm font-semibold text-[#1F2937] hover:text-[#0F766E] line-clamp-2"
-                        >
-                          {product.name}
-                        </Link>
-                        <p className="text-sm font-bold text-[#1F2937] mt-1 tabular-nums">
-                          {formatCurrency(product.salePrice, settings.currencySymbol)}
-                        </p>
-                        <div className="mt-auto pt-2 flex items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={product.stock <= 0}
-                            onClick={() => {
-                              addToCart(product, 1);
-                              setCartDrawerOpen(true);
-                            }}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold bg-[#0F766E] text-white rounded-md hover:bg-[#115E59] disabled:opacity-50"
-                          >
-                            <ShoppingBag className="w-3 h-3" />
-                            Move to Cart
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => toggleWishlist(product.id)}
-                            className="text-xs font-medium text-[#64748B] hover:text-[#E85D4F]"
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400">
+                    Phone Number *
+                  </label>
+                  <input
+                    type="tel"
+                    value={phoneNumber}
+                    onChange={(e) => setPhoneNumber(e.target.value)}
+                    className="mt-1 w-full border-b border-slate-300 pb-2 text-sm font-semibold text-slate-600 focus:border-[#9F2089] focus:outline-none"
+                  />
                 </div>
-              )}
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400">
+                    Email ID *
+                  </label>
+                  <input
+                    type="email"
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    placeholder="shopper@zeenkart.in"
+                    className="mt-1 w-full border-b border-slate-300 pb-2 text-sm font-semibold text-slate-900 focus:border-[#9F2089] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400">Gender *</label>
+                  <select
+                    value={gender}
+                    onChange={(e) => setGender(e.target.value)}
+                    className="mt-1 w-full border-b border-slate-300 pb-2 text-sm font-semibold text-slate-900 focus:border-[#9F2089] focus:outline-none bg-transparent"
+                  >
+                    <option value="Female">Female</option>
+                    <option value="Male">Male</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400">
+                    Pincode *
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={6}
+                    value={pinCodeInput}
+                    onChange={(e) => setPinCodeInput(e.target.value.replace(/\D/g, ''))}
+                    className="mt-1 w-full border-b border-slate-300 pb-2 text-sm font-semibold text-slate-900 focus:border-[#9F2089] focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-400">City *</label>
+                    <input
+                      type="text"
+                      value={cityInput}
+                      onChange={(e) => setCityInput(e.target.value)}
+                      className="mt-1 w-full border-b border-slate-300 pb-2 text-sm font-semibold text-slate-900 focus:border-[#9F2089] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-400">
+                      State *
+                    </label>
+                    <input
+                      type="text"
+                      value={stateInput}
+                      onChange={(e) => setStateInput(e.target.value)}
+                      className="mt-1 w-full border-b border-slate-300 pb-2 text-sm font-semibold text-slate-900 focus:border-[#9F2089] focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {profileTab === 'other_info' && (
+            /* Exact fields from Video 1:18 - 1:19 */
+            <div className="space-y-4">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-400">
+                  Date of Birth
+                </label>
+                <input
+                  type="date"
+                  value={dob}
+                  onChange={(e) => setDob(e.target.value)}
+                  className="mt-1 w-full border-b border-slate-300 pb-2 text-sm font-semibold text-slate-900 focus:border-[#9F2089] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-400">
+                  Marital Status
+                </label>
+                <select
+                  value={maritalStatus}
+                  onChange={(e) => setMaritalStatus(e.target.value)}
+                  className="mt-1 w-full border-b border-slate-300 pb-2 text-sm font-semibold text-slate-900 bg-transparent focus:border-[#9F2089] focus:outline-none"
+                >
+                  <option value="Single">Single</option>
+                  <option value="Married">Married</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-400">
+                  Number of Kids
+                </label>
+                <select
+                  value={numberOfKids}
+                  onChange={(e) => setNumberOfKids(e.target.value)}
+                  className="mt-1 w-full border-b border-slate-300 pb-2 text-sm font-semibold text-slate-900 bg-transparent focus:border-[#9F2089] focus:outline-none"
+                >
+                  <option value="0">0</option>
+                  <option value="1">1</option>
+                  <option value="2">2</option>
+                  <option value="3+">3+</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-400">Education</label>
+                <input
+                  type="text"
+                  value={education}
+                  onChange={(e) => setEducation(e.target.value)}
+                  placeholder="High School / Graduation / Post Graduation"
+                  className="mt-1 w-full border-b border-slate-300 pb-2 text-sm font-semibold text-slate-900 focus:border-[#9F2089] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-400">
+                  Monthly Income
+                </label>
+                <select
+                  value={monthlyIncome}
+                  onChange={(e) => setMonthlyIncome(e.target.value)}
+                  className="mt-1 w-full border-b border-slate-300 pb-2 text-sm font-semibold text-slate-900 bg-transparent focus:border-[#9F2089] focus:outline-none"
+                >
+                  <option value="Below ₹25,000">Below ₹25,000</option>
+                  <option value="₹25,000 - ₹50,000">₹25,000 - ₹50,000</option>
+                  <option value="₹50,000 - ₹1,00,000">₹50,000 - ₹1,00,000</option>
+                  <option value="Above ₹1,00,000">Above ₹1,00,000</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-400">Workplace</label>
+                <input
+                  type="text"
+                  value={workplace}
+                  onChange={(e) => setWorkplace(e.target.value)}
+                  placeholder="Company / Business Name"
+                  className="mt-1 w-full border-b border-slate-300 pb-2 text-sm font-semibold text-slate-900 focus:border-[#9F2089] focus:outline-none"
+                />
+              </div>
+
+              <div className="pt-2 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => showToast('Education field ready to edit above', 'info')}
+                  className="block text-xs font-extrabold text-[#9F2089] hover:underline"
+                >
+                  + Add Education
+                </button>
+                <button
+                  type="button"
+                  onClick={() => showToast('Workplace field ready to edit above', 'info')}
+                  className="block text-xs font-extrabold text-[#9F2089] hover:underline"
+                >
+                  + Add a Workplace
+                </button>
+              </div>
             </div>
           )}
 
-          {/* MY PROFILE TAB */}
-          {tab === 'profile' && (
-            <form
-              onSubmit={handleSaveProfile}
-              className="border border-[#E5E7EB] rounded-2xl bg-white p-5 sm:p-6 space-y-4 max-w-xl"
+          {profileTab === 'settings' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between rounded-xl border border-slate-200 p-4">
+                <div>
+                  <p className="text-sm font-bold text-slate-900">
+                    Include text as image while sharing
+                  </p>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Automatically attach product details card when sharing on WhatsApp
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={userExtras.shareTextAsImage}
+                  onChange={(e) =>
+                    updateUserExtras({ shareTextAsImage: e.target.checked })
+                  }
+                  className="h-5 w-5 accent-[#9F2089]"
+                />
+              </div>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={savingProfile}
+            className="w-full rounded-xl bg-[#9F2089] py-3.5 text-sm font-bold text-white shadow-md hover:bg-[#7A1668] disabled:opacity-60"
+          >
+            {savingProfile ? 'Saving...' : 'Save'}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  // ---------------- SUB-VIEW 2: SHARED PRODUCTS (Video 1:26) ----------------
+  if (subView === 'shared_products') {
+    return (
+      <div className="bg-[#F4F5F7] min-h-screen pb-12">
+        <div className="bg-white border-b border-slate-200 px-3 sm:px-6 h-12 flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setSubView('menu')}
+            className="p-1.5 -ml-1 text-slate-700 hover:bg-slate-100 rounded-full"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <h1 className="text-sm sm:text-base font-extrabold uppercase tracking-wide text-slate-900">
+            SHARED PRODUCTS ({sharedProductsList.length})
+          </h1>
+        </div>
+        <div className="max-w-4xl mx-auto p-3 sm:p-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {sharedProductsList.map((p) => (
+            <div
+              key={p.id}
+              className="rounded-xl bg-white border border-slate-200 p-3 flex items-center gap-3.5"
             >
-              <h2 className="text-lg font-bold text-[#1F2937]">Personal Information</h2>
-              <div>
-                <label className="block text-xs font-semibold text-[#1F2937] mb-1.5">
-                  Full Name
-                </label>
+              <SafeImage
+                src={p.images[0]}
+                alt={p.name}
+                optimizeWidth={140}
+                className="w-16 h-16 rounded-lg object-cover border border-slate-100 shrink-0"
+              />
+              <div className="flex-1 min-w-0">
+                <Link
+                  to={`/product/${p.slug}`}
+                  className="text-xs sm:text-sm font-bold text-slate-900 line-clamp-1 hover:text-[#9F2089]"
+                >
+                  {p.name}
+                </Link>
+                <p className="text-sm font-extrabold text-[#9F2089] mt-0.5">
+                  {formatCurrency(p.salePrice, settings.currencySymbol)}
+                </p>
+                <p className="text-[11px] text-slate-400">Shared via WhatsApp / Link</p>
+              </div>
+              <Link
+                to={`/product/${p.slug}`}
+                className="rounded-lg bg-[#FDF2F8] px-3 py-1.5 text-xs font-bold text-[#9F2089]"
+              >
+                View
+              </Link>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  // ---------------- SUB-VIEW 3: FOLLOWED SHOPS (Video 1:27) ----------------
+  if (subView === 'followed_shops') {
+    const shops = [
+      {
+        name: 'Zeen Ethnic Official',
+        rating: '4.4★',
+        followers: '18.4K Followers',
+        productsCount: '140+ Kurtis & Sarees',
+        categoryLink: '/shop?category=cat_women_clothing',
+      },
+      {
+        name: 'Aarav Loom Studio',
+        rating: '4.5★',
+        followers: '9.2K Followers',
+        productsCount: '85+ Men Linen & Footwear',
+        categoryLink: '/shop?category=cat_men_clothing',
+      },
+      {
+        name: 'SoundPro Studio Mall',
+        rating: '4.8★',
+        followers: '24.1K Followers',
+        productsCount: '42+ Wireless Mics & Audio',
+        categoryLink: '/shop?category=cat_wireless_mics',
+      },
+      {
+        name: 'Kashi Home & Living',
+        rating: '4.6★',
+        followers: '11.8K Followers',
+        productsCount: '95+ Ceramic & Kitchen',
+        categoryLink: '/shop?category=cat_home_kitchen',
+      },
+    ];
+
+    return (
+      <div className="bg-[#F4F5F7] min-h-screen pb-12">
+        <div className="bg-white border-b border-slate-200 px-3 sm:px-6 h-12 flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setSubView('menu')}
+            className="p-1.5 -ml-1 text-slate-700 hover:bg-slate-100 rounded-full"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <h1 className="text-sm sm:text-base font-extrabold uppercase tracking-wide text-slate-900">
+            FOLLOWED SHOPS
+          </h1>
+        </div>
+        <div className="max-w-3xl mx-auto p-3 sm:p-6 space-y-3">
+          {shops.map((shop) => {
+            const isFollowing = userExtras.followedShops.includes(shop.name);
+            return (
+              <div
+                key={shop.name}
+                className="rounded-2xl bg-white border border-slate-200 p-4 flex items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-3.5">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#FDF2F8] text-[#9F2089] font-extrabold">
+                    <Store className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm font-bold text-slate-900">{shop.name}</h3>
+                      <span className="rounded bg-[#038D63] px-1.5 py-0.2 text-[10px] font-bold text-white">
+                        {shop.rating}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {shop.followers} · {shop.productsCount}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleFollowShop(shop.name)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-bold border ${
+                      isFollowing
+                        ? 'border-slate-300 text-slate-700 bg-slate-50'
+                        : 'border-[#9F2089] bg-[#9F2089] text-white'
+                    }`}
+                  >
+                    {isFollowing ? 'Following' : 'Follow'}
+                  </button>
+                  <Link
+                    to={shop.categoryLink}
+                    className="rounded-lg bg-[#FDF2F8] px-3 py-1.5 text-xs font-bold text-[#9F2089]"
+                  >
+                    Visit
+                  </Link>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  // ---------------- SUB-VIEW 4: SETTINGS SCREEN (Video 1:30 - 1:31) ----------------
+  if (subView === 'settings_view') {
+    return (
+      <div className="bg-[#F4F5F7] min-h-screen pb-12">
+        <div className="bg-white border-b border-slate-200 px-3 sm:px-6 h-12 flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setSubView('menu')}
+            className="p-1.5 -ml-1 text-slate-700 hover:bg-slate-100 rounded-full"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <h1 className="text-sm sm:text-base font-extrabold uppercase tracking-wide text-slate-900">
+            SETTINGS
+          </h1>
+        </div>
+
+        <div className="max-w-2xl mx-auto mt-3 bg-white border-y sm:border sm:rounded-2xl border-slate-200 divide-y divide-slate-100">
+          <label className="p-4 flex items-center justify-between gap-4 cursor-pointer">
+            <div>
+              <p className="text-sm font-semibold text-slate-900">
+                Include text as image while sharing
+              </p>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Include price and specification sticker when sharing product photos
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              checked={userExtras.shareTextAsImage}
+              onChange={(e) => updateUserExtras({ shareTextAsImage: e.target.checked })}
+              className="h-5 w-5 accent-[#9F2089]"
+            />
+          </label>
+
+          <div className="p-4 flex items-center justify-between">
+            <div>
+              <p className="text-sm font-semibold text-slate-900">Splash & Onboarding Wizard</p>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Replay the Zeenkart splash animation, gender, age & language onboarding
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={replayOnboarding}
+              className="rounded-lg bg-[#FDF2F8] px-3 py-1.5 text-xs font-bold text-[#9F2089]"
+            >
+              Replay Now
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ---------------- SUB-VIEW 5: SAVED ADDRESSES ----------------
+  if (subView === 'addresses') {
+    return (
+      <div className="bg-[#F4F5F7] min-h-screen pb-12">
+        <div className="bg-white border-b border-slate-200 px-3 sm:px-6 h-12 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setSubView('menu')}
+              className="p-1.5 -ml-1 text-slate-700 hover:bg-slate-100 rounded-full"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <h1 className="text-sm sm:text-base font-extrabold uppercase tracking-wide text-slate-900">
+              SAVED DELIVERY ADDRESSES
+            </h1>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowAddAddress((v) => !v)}
+            className="inline-flex items-center gap-1 rounded-lg bg-[#9F2089] px-3 py-1.5 text-xs font-bold text-white"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add New
+          </button>
+        </div>
+
+        <div className="max-w-3xl mx-auto p-3 sm:p-6 space-y-4">
+          {showAddAddress && (
+            <form
+              onSubmit={handleAddAddress}
+              className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input
                   type="text"
                   required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-lg focus:outline-none focus:bg-white focus:border-[#0F766E]"
+                  placeholder="Recipient Full Name"
+                  value={addrForm.fullName}
+                  onChange={(e) => setAddrForm({ ...addrForm, fullName: e.target.value })}
+                  className="rounded-xl border border-slate-300 px-3 py-2 text-xs"
                 />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#1F2937] mb-1.5">
-                  Email Address
-                </label>
-                <input
-                  type="email"
-                  disabled
-                  value={user.email || 'Signed in with Mobile OTP'}
-                  className="w-full px-3.5 py-2.5 text-sm border border-[#E5E7EB] bg-[#F8FAFC] text-[#64748B] rounded-lg"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#1F2937] mb-1.5">
-                  Mobile Number
-                </label>
                 <input
                   type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+91 98765 43210"
-                  className="w-full px-3.5 py-2.5 text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-lg focus:outline-none focus:bg-white focus:border-[#0F766E]"
+                  required
+                  placeholder="10-Digit Mobile Number"
+                  value={addrForm.phone}
+                  onChange={(e) => setAddrForm({ ...addrForm, phone: e.target.value })}
+                  className="rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                />
+              </div>
+              <input
+                type="text"
+                required
+                placeholder="House No., Building, Street, Area"
+                value={addrForm.line1}
+                onChange={(e) => setAddrForm({ ...addrForm, line1: e.target.value })}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+              />
+              <div className="grid grid-cols-3 gap-2">
+                <input
+                  type="text"
+                  required
+                  placeholder="City"
+                  value={addrForm.city}
+                  onChange={(e) => setAddrForm({ ...addrForm, city: e.target.value })}
+                  className="rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                />
+                <input
+                  type="text"
+                  required
+                  placeholder="State"
+                  value={addrForm.state}
+                  onChange={(e) => setAddrForm({ ...addrForm, state: e.target.value })}
+                  className="rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                />
+                <input
+                  type="text"
+                  required
+                  maxLength={6}
+                  placeholder="PIN Code"
+                  value={addrForm.pinCode}
+                  onChange={(e) =>
+                    setAddrForm({ ...addrForm, pinCode: e.target.value.replace(/\D/g, '') })
+                  }
+                  className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-mono"
                 />
               </div>
               <button
                 type="submit"
-                disabled={savingProfile}
-                className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0F766E] text-white text-sm font-semibold rounded-lg hover:bg-[#115E59] disabled:opacity-50"
+                className="w-full rounded-xl bg-[#9F2089] py-2.5 text-xs font-bold text-white"
               >
-                <CheckCircle2 className="w-4 h-4" />
-                {savingProfile ? 'Saving...' : 'Save Profile'}
+                Save Delivery Address
               </button>
             </form>
           )}
 
-          {/* SAVED ADDRESSES TAB */}
-          {tab === 'addresses' && (
-            <div className="space-y-5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-bold text-[#1F2937]">Saved Delivery Addresses</h2>
+          {(profile?.addresses || []).length === 0 ? (
+            <div className="rounded-2xl bg-white border border-slate-200 p-8 text-center">
+              <MapPin className="w-8 h-8 text-[#9F2089] mx-auto" />
+              <p className="mt-2 text-sm font-bold text-slate-900">No saved addresses yet</p>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Current Delivery PIN: {deliveryLocation.city} - {deliveryLocation.pinCode}
+              </p>
+            </div>
+          ) : (
+            (profile?.addresses || []).map((addr) => (
+              <div
+                key={addr.id}
+                className="rounded-2xl bg-white border border-slate-200 p-4 flex items-start justify-between"
+              >
+                <div>
+                  <span className="rounded bg-[#FDF2F8] px-2 py-0.5 text-[10px] font-bold text-[#9F2089]">
+                    {addr.label}
+                  </span>
+                  <p className="mt-1 text-sm font-bold text-slate-900">{addr.fullName}</p>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    {addr.line1}, {addr.city}, {addr.state} - {addr.pinCode}
+                  </p>
+                  <p className="text-xs text-slate-500 mt-1 font-mono">{addr.phone}</p>
+                </div>
                 <button
                   type="button"
-                  onClick={() => setShowAddAddress((v) => !v)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0F766E] text-white text-xs font-semibold rounded-lg hover:bg-[#115E59]"
+                  onClick={() => handleDeleteAddress(addr.id)}
+                  className="p-1.5 text-slate-400 hover:text-rose-600"
                 >
-                  <Plus className="w-4 h-4" />
-                  Add New Address
+                  <Trash2 className="w-4 h-4" />
                 </button>
               </div>
-
-              {showAddAddress && (
-                <form
-                  onSubmit={handleAddAddress}
-                  className="border border-[#E5E7EB] rounded-2xl bg-white p-5 sm:p-6 space-y-4"
-                >
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <input
-                      type="text"
-                      required
-                      placeholder="Label (Home / Office)"
-                      value={addrForm.label}
-                      onChange={(e) => setAddrForm({ ...addrForm, label: e.target.value })}
-                      className="px-3.5 py-2.5 text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-lg"
-                    />
-                    <input
-                      type="text"
-                      required
-                      placeholder="Recipient Name"
-                      value={addrForm.fullName}
-                      onChange={(e) => setAddrForm({ ...addrForm, fullName: e.target.value })}
-                      className="px-3.5 py-2.5 text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-lg"
-                    />
-                    <input
-                      type="tel"
-                      required
-                      placeholder="Mobile Number"
-                      value={addrForm.phone}
-                      onChange={(e) => setAddrForm({ ...addrForm, phone: e.target.value })}
-                      className="px-3.5 py-2.5 text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-lg"
-                    />
-                  </div>
-                  <input
-                    type="text"
-                    required
-                    placeholder="House / Flat / Street Address"
-                    value={addrForm.line1}
-                    onChange={(e) => setAddrForm({ ...addrForm, line1: e.target.value })}
-                    className="w-full px-3.5 py-2.5 text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-lg"
-                  />
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-                    <input
-                      type="text"
-                      placeholder="Landmark"
-                      value={addrForm.landmark}
-                      onChange={(e) => setAddrForm({ ...addrForm, landmark: e.target.value })}
-                      className="px-3.5 py-2.5 text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-lg"
-                    />
-                    <input
-                      type="text"
-                      required
-                      placeholder="City"
-                      value={addrForm.city}
-                      onChange={(e) => setAddrForm({ ...addrForm, city: e.target.value })}
-                      className="px-3.5 py-2.5 text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-lg"
-                    />
-                    <input
-                      type="text"
-                      required
-                      placeholder="State"
-                      value={addrForm.state}
-                      onChange={(e) => setAddrForm({ ...addrForm, state: e.target.value })}
-                      className="px-3.5 py-2.5 text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-lg"
-                    />
-                    <input
-                      type="text"
-                      required
-                      maxLength={6}
-                      placeholder="PIN Code"
-                      value={addrForm.pinCode}
-                      onChange={(e) =>
-                        setAddrForm({
-                          ...addrForm,
-                          pinCode: e.target.value.replace(/[^0-9]/g, ''),
-                        })
-                      }
-                      className="px-3.5 py-2.5 text-sm bg-[#F8FAFC] border border-[#E5E7EB] rounded-lg font-mono"
-                    />
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      type="submit"
-                      className="px-5 py-2.5 bg-[#0F766E] text-white text-xs font-semibold rounded-lg"
-                    >
-                      Save Address
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowAddAddress(false)}
-                      className="px-4 py-2.5 border border-[#E5E7EB] bg-white text-xs font-semibold rounded-lg"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {(profile?.addresses || []).length === 0 ? (
-                  <div className="md:col-span-2 bg-white border border-[#E5E7EB] rounded-2xl p-8 text-center text-sm text-[#64748B]">
-                    No saved addresses yet. Add your home or office address for one-tap checkout.
-                  </div>
-                ) : (
-                  (profile?.addresses || []).map((addr) => (
-                    <div
-                      key={addr.id}
-                      className={`border rounded-2xl bg-white p-5 relative ${
-                        addr.isDefault ? 'border-[#0F766E] ring-1 ring-[#D1FAE5]' : 'border-[#E5E7EB]'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteAddress(addr.id)}
-                        aria-label="Delete address"
-                        className="absolute top-4 right-4 p-1.5 text-[#64748B] hover:text-[#E85D4F]"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-xs font-bold text-[#115E59] bg-[#D1FAE5] px-2 py-0.5 rounded">
-                          {addr.label}
-                        </span>
-                        {addr.isDefault && (
-                          <span className="text-[11px] font-semibold text-[#0F766E]">Default</span>
-                        )}
-                      </div>
-                      <p className="text-sm font-bold text-[#1F2937] mt-1.5">{addr.fullName}</p>
-                      <p className="text-xs text-[#64748B] mt-1 leading-relaxed">
-                        {addr.line1}
-                        {addr.landmark ? `, ${addr.landmark}` : ''}
-                        <br />
-                        {addr.city}, {addr.state} – {addr.pinCode}
-                      </p>
-                      <p className="text-xs text-[#64748B] mt-2 font-mono">{addr.phone}</p>
-                      {!addr.isDefault && (
-                        <button
-                          type="button"
-                          onClick={() => handleSetDefaultAddress(addr.id)}
-                          className="mt-3 text-xs font-semibold text-[#0F766E] hover:underline"
-                        >
-                          Set as Default
-                        </button>
-                      )}
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* RETURNS & REFUNDS TAB */}
-          {tab === 'returns' && (
-            <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 sm:p-6 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-lg font-bold text-[#1F2937]">Returns &amp; Refunds</h2>
-                <Link
-                  to="/policy/returns"
-                  className="text-xs font-semibold text-[#0F766E] hover:underline"
-                >
-                  Read 7-Day Return Policy →
-                </Link>
-              </div>
-              {returnedOrCancelledOrders.length === 0 ? (
-                <div className="p-6 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] text-center space-y-2">
-                  <RotateCcw className="w-6 h-6 text-[#0F766E] mx-auto" />
-                  <p className="text-sm font-semibold text-[#1F2937]">
-                    No returned or cancelled orders
-                  </p>
-                  <p className="text-xs text-[#64748B] max-w-md mx-auto">
-                    All eligible Zeenkart orders include 7-Day Easy Doorstep Return &amp; Refund.
-                    Contact our support team from the Help Center for any delivered order.
-                  </p>
-                  <Link
-                    to="/policy/help"
-                    className="inline-block mt-2 px-4 py-2 bg-[#0F766E] text-white text-xs font-semibold rounded-lg"
-                  >
-                    Visit Help Center
-                  </Link>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {returnedOrCancelledOrders.map((order) => (
-                    <div
-                      key={order.id}
-                      className="p-4 rounded-xl border border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3"
-                    >
-                      <div>
-                        <p className="text-sm font-bold text-[#1F2937] font-mono">
-                          {order.orderNumber}
-                        </p>
-                        <p className="text-xs text-[#64748B]">
-                          {formatDateTime(order.createdAt)} ·{' '}
-                          {formatCurrency(order.total, settings.currencySymbol)}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="px-2.5 py-1 rounded-md text-xs font-semibold bg-[#FEF2F2] text-[#E85D4F]">
-                          {getOrderStatusLabel(order.status)} · Refund {order.paymentStatus}
-                        </span>
-                        <Link
-                          to={`/order-confirmation/${order.id}`}
-                          className="text-xs font-semibold text-[#0F766E] hover:underline"
-                        >
-                          View
-                        </Link>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* PAYMENTS & COUPONS TAB */}
-          {tab === 'coupons' && (
-            <div className="space-y-5">
-              <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 sm:p-6 space-y-4">
-                <h2 className="text-lg font-bold text-[#1F2937] flex items-center gap-2">
-                  <Tag className="w-5 h-5 text-[#0F766E]" />
-                  Available Zeenkart Coupons
-                </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {SEED_COUPONS.map((coupon) => (
-                    <div
-                      key={coupon.id}
-                      className="p-4 rounded-xl border border-dashed border-[#0F766E] bg-[#FFFDF7] flex items-center justify-between gap-3"
-                    >
-                      <div>
-                        <p className="text-sm font-mono font-bold text-[#115E59]">{coupon.code}</p>
-                        <p className="text-xs text-[#1F2937] font-medium mt-0.5">
-                          {coupon.type === 'percentage'
-                            ? `${coupon.value}% OFF (up to ₹${coupon.maxDiscount || 500})`
-                            : coupon.type === 'fixed'
-                            ? `Flat ₹${coupon.value} OFF`
-                            : 'Free Express Delivery'}
-                        </p>
-                        <p className="text-[11px] text-[#64748B] mt-0.5">
-                          Min order ₹{coupon.minOrderAmount}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard?.writeText(coupon.code).catch(() => {});
-                          showToast(`Coupon ${coupon.code} copied!`, 'success');
-                        }}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold bg-[#0F766E] text-white rounded-lg hover:bg-[#115E59]"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                        Copy
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 sm:p-6 space-y-2">
-                <h3 className="text-base font-bold text-[#1F2937]">Supported Payment Options</h3>
-                <p className="text-xs sm:text-sm text-[#64748B] leading-relaxed">
-                  Zeenkart supports zero-fee Cash on Delivery (COD) across 19,000+ Indian PIN codes
-                  and UPI / Card verification checkout. We never store raw card numbers on our
-                  servers.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* NOTIFICATIONS & ACCOUNT SETTINGS TAB */}
-          {tab === 'settings' && (
-            <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 sm:p-6 space-y-6">
-              <div>
-                <h2 className="text-lg font-bold text-[#1F2937]">Notification Preferences</h2>
-                <p className="text-xs text-[#64748B] mt-0.5">
-                  Control how Zeenkart updates you about orders and offers.
-                </p>
-              </div>
-
-              <div className="divide-y divide-[#E5E7EB]">
-                {(
-                  [
-                    {
-                      key: 'orderUpdates',
-                      title: 'Order & Shipment Updates',
-                      desc: 'Get notified when your order is packed, shipped, or out for delivery.',
-                    },
-                    {
-                      key: 'deliverySms',
-                      title: 'Delivery SMS Alerts',
-                      desc: 'Receive courier contact and OTP delivery reminders on your phone.',
-                    },
-                    {
-                      key: 'priceDrops',
-                      title: 'Wishlist Price Drop Alerts',
-                      desc: 'Be alerted when items in your Zeenkart wishlist go on sale.',
-                    },
-                    {
-                      key: 'festiveOffers',
-                      title: 'Festive Sales & Coupon Drops',
-                      desc: 'Early access to seasonal sales and exclusive coupon codes.',
-                    },
-                  ] as const
-                ).map((item) => (
-                  <label
-                    key={item.key}
-                    className="py-3.5 flex items-center justify-between gap-4 cursor-pointer"
-                  >
-                    <div>
-                      <p className="text-sm font-semibold text-[#1F2937]">{item.title}</p>
-                      <p className="text-xs text-[#64748B]">{item.desc}</p>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={notifPrefs[item.key]}
-                      onChange={() => toggleNotifPref(item.key)}
-                      className="w-4 h-4 accent-[#0F766E] shrink-0"
-                    />
-                  </label>
-                ))}
-              </div>
-
-              <div className="pt-4 border-t border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-sm font-bold text-[#1F2937]">Account Security</p>
-                  <p className="text-xs text-[#64748B]">
-                    Send a password reset link to your registered email or sign out.
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  {user.email && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          await requestPasswordReset(user.email!);
-                          showToast(`Password reset email sent to ${user.email}`, 'success');
-                        } catch {
-                          showToast('Could not send reset email right now.', 'error');
-                        }
-                      }}
-                      className="px-3.5 py-2 text-xs font-semibold border border-[#0F766E] text-[#0F766E] rounded-lg hover:bg-[#D1FAE5]/40"
-                    >
-                      Reset Password
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="px-3.5 py-2 text-xs font-semibold bg-[#E85D4F] text-white rounded-lg hover:bg-[#D44A3C]"
-                  >
-                    Sign Out
-                  </button>
-                </div>
-              </div>
-            </div>
+            ))
           )}
         </div>
       </div>
+    );
+  }
 
-      <ConfirmationDialog
-        open={Boolean(orderToCancel)}
-        onClose={() => setOrderToCancel(null)}
-        onConfirm={handleCancelOrder}
-        title="Cancel this order?"
-        message={`Order ${orderToCancel?.orderNumber || ''} will be marked as cancelled. This action cannot be undone.`}
-        confirmLabel="Yes, Cancel Order"
-        danger
-        loading={cancelling}
-      />
+  // ---------------- MAIN ACCOUNT MENU SCREEN (Video 1:12 - 1:35) ----------------
+  const displayName = user
+    ? profile?.name || user.displayName || 'Zeenkart Shopper'
+    : 'Hello, Zeenkart Shopper';
+
+  return (
+    <div className="bg-[#F4F5F7] min-h-screen pb-14">
+      {/* Top Header: ACCOUNT + Search + Cart Badge (Video 1:12) */}
+      <div className="bg-white border-b border-slate-200 px-3 sm:px-6 lg:px-8 h-12 flex items-center justify-between">
+        <h1 className="text-sm sm:text-base font-extrabold tracking-wide uppercase text-slate-900">
+          {t('ACCOUNT', 'मेरा अकाउंट')}
+        </h1>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigate('/shop')}
+            aria-label="Search"
+            className="p-1.5 text-slate-700 hover:text-[#9F2089]"
+          >
+            <Search className="w-5 h-5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setCartDrawerOpen(true)}
+            aria-label="Cart"
+            className="relative p-1.5 text-slate-700 hover:text-[#9F2089]"
+          >
+            <ShoppingCart className="w-5 h-5 text-[#9F2089]" />
+            {cartCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 bg-[#9F2089] text-white text-[10px] font-bold rounded-full flex items-center justify-center">
+                {cartCount}
+              </span>
+            )}
+          </button>
+        </div>
+      </div>
+
+      <div className="max-w-3xl mx-auto space-y-2.5 pt-2.5">
+        {/* 1. "Go to Supplier Hub" Banner with Magenta Proceed Button (Video 1:12) */}
+        <div className="bg-white border-y sm:border sm:rounded-2xl border-slate-200 px-4 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#230820] text-amber-300">
+              <Store className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-xs sm:text-sm font-bold text-slate-900">
+                {isAdmin ? 'Go to Admin & Supplier Hub' : 'Go to Supplier Hub'}
+              </p>
+              <p className="text-[11px] text-slate-500">
+                {isAdmin
+                  ? 'Manage products, orders, banners & inventory'
+                  : 'Sell directly to millions of Bharat shoppers at 0% commission'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (isAdmin) {
+                navigate('/admin');
+              } else {
+                showToast(
+                  'Supplier Hub ready! Sign in with an Admin account to manage catalog & orders.',
+                  'info'
+                );
+              }
+            }}
+            className="shrink-0 rounded-lg bg-[#9F2089] px-4 py-2 text-xs font-bold text-white shadow-2xs hover:bg-[#7A1668]"
+          >
+            Proceed
+          </button>
+        </div>
+
+        {/* 2. User Profile Row + Help Centre & Refer & Earn Dual Cards (Video 1:12 - 1:15) */}
+        <div className="bg-white border-y sm:border sm:rounded-2xl border-slate-200 p-4 space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => setSubView('edit_profile')}
+              className="flex flex-1 items-center gap-3.5 text-left"
+            >
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#E0F2FE] text-xl font-extrabold text-[#0284C7] border border-sky-200">
+                {displayName.charAt(0).toUpperCase()}
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-base font-extrabold text-slate-900 truncate">{displayName}</h2>
+                <p className="text-xs text-slate-500 truncate">
+                  {user
+                    ? user.phoneNumber || user.email || 'Tap to edit profile information'
+                    : 'Tap to edit profile or sign in with Mobile OTP'}
+                </p>
+              </div>
+              <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />
+            </button>
+
+            {!user && (
+              <button
+                type="button"
+                onClick={() => setAuthSheetOpen(true)}
+                className="shrink-0 rounded-xl bg-[#9F2089] px-3.5 py-2 text-xs font-bold text-white"
+              >
+                Sign Up
+              </button>
+            )}
+          </div>
+
+          {/* 2 Quick Cards: Help Centre | Refer & Earn (Video 1:12) */}
+          <div className="grid grid-cols-2 gap-3">
+            <Link
+              to="/policy/help"
+              className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/60 p-3 hover:border-[#9F2089] hover:bg-[#FDF2F8]/50 transition-colors"
+            >
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FDF2F8] text-[#9F2089]">
+                <Headphones className="w-4 h-4" />
+              </div>
+              <span className="text-xs sm:text-sm font-bold text-slate-900">
+                {t('Help Centre', 'हेल्प सेंटर')}
+              </span>
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => setReferModalOpen(true)}
+              className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-left hover:border-[#9F2089] hover:bg-[#FDF2F8]/50 transition-colors"
+            >
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FDF2F8] text-[#9F2089]">
+                <Users className="w-4 h-4" />
+              </div>
+              <span className="text-xs sm:text-sm font-bold text-slate-900">
+                {t('Refer & Earn', 'रेफर और कमाएं')}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* 3. MY PAYMENTS SECTION (Video 1:21 - 1:24) */}
+        <div className="bg-white border-y sm:border sm:rounded-2xl border-slate-200 overflow-hidden">
+          <div className="px-4 pt-3.5 pb-1.5">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+              {t('My Payments', 'मेरे पेमेंट्स')}
+            </h3>
+          </div>
+          <div className="divide-y divide-slate-100">
+            <Link
+              to="/wallet"
+              className="flex items-center justify-between px-4 py-3.5 hover:bg-slate-50"
+            >
+              <div className="flex items-center gap-3">
+                <Wallet className="w-5 h-5 text-[#9F2089]" />
+                <span className="text-sm font-medium text-slate-800">
+                  {t('Zeenkart Balance', 'ज़ीनकार्ट बैलेंस')}
+                </span>
+              </div>
+              <span className="text-xs font-extrabold text-[#038D63] bg-emerald-50 px-2.5 py-1 rounded-full">
+                ₹0
+              </span>
+            </Link>
+
+            <Link
+              to="/wallet"
+              className="flex items-center justify-between px-4 py-3.5 hover:bg-slate-50"
+            >
+              <div className="flex items-center gap-3">
+                <Building2 className="w-5 h-5 text-slate-500" />
+                <span className="text-sm font-medium text-slate-800">
+                  {t('Bank & UPI Details', 'बैंक और UPI विवरण')}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {userExtras.upiVerified && (
+                  <span className="text-[11px] font-bold text-[#038D63]">✓ UPI Verified</span>
+                )}
+                <ChevronRight className="w-4 h-4 text-slate-400" />
+              </div>
+            </Link>
+
+            <Link
+              to="/wallet"
+              className="flex items-center justify-between px-4 py-3.5 hover:bg-slate-50"
+            >
+              <div className="flex items-center gap-3">
+                <RotateCcw className="w-5 h-5 text-slate-500" />
+                <span className="text-sm font-medium text-slate-800">
+                  {t('Payment & Refund', 'पेमेंट और रिफंड')}
+                </span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            </Link>
+          </div>
+        </div>
+
+        {/* 4. MY ACTIVITY SECTION (Video 1:24 - 1:27) */}
+        <div className="bg-white border-y sm:border sm:rounded-2xl border-slate-200 overflow-hidden">
+          <div className="px-4 pt-3.5 pb-1.5">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+              {t('My Activity', 'मेरी गतिविधि')}
+            </h3>
+          </div>
+          <div className="divide-y divide-slate-100">
+            <button
+              type="button"
+              onClick={() => setLanguageModalOpen(true)}
+              className="w-full flex items-center justify-between px-4 py-3.5 hover:bg-slate-50 text-left"
+            >
+              <div className="flex items-center gap-3">
+                <Globe className="w-5 h-5 text-[#9F2089]" />
+                <span className="text-sm font-medium text-slate-800">
+                  {t('Change Language', 'भाषा बदलें')}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-bold text-[#9F2089] uppercase">{language}</span>
+                <ChevronRight className="w-4 h-4 text-slate-400" />
+              </div>
+            </button>
+
+            <Link
+              to="/wishlist"
+              className="flex items-center justify-between px-4 py-3.5 hover:bg-slate-50"
+            >
+              <div className="flex items-center gap-3">
+                <Heart className="w-5 h-5 text-rose-500" />
+                <span className="text-sm font-medium text-slate-800">
+                  {t('Wishlisted Products', 'विशलिस्ट प्रोडक्ट्स')}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {wishlistIds.length > 0 && (
+                  <span className="text-xs font-bold text-slate-500">{wishlistIds.length}</span>
+                )}
+                <ChevronRight className="w-4 h-4 text-slate-400" />
+              </div>
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => setSubView('shared_products')}
+              className="w-full flex items-center justify-between px-4 py-3.5 hover:bg-slate-50 text-left"
+            >
+              <div className="flex items-center gap-3">
+                <Share2 className="w-5 h-5 text-slate-500" />
+                <span className="text-sm font-medium text-slate-800">
+                  {t('Shared Products', 'शेयर किए गए प्रोडक्ट्स')}
+                </span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSubView('followed_shops')}
+              className="w-full flex items-center justify-between px-4 py-3.5 hover:bg-slate-50 text-left"
+            >
+              <div className="flex items-center gap-3">
+                <Store className="w-5 h-5 text-slate-500" />
+                <span className="text-sm font-medium text-slate-800">
+                  {t('Followed Shops', 'फॉलो की गई दुकानें')}
+                </span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSubView('addresses')}
+              className="w-full flex items-center justify-between px-4 py-3.5 hover:bg-slate-50 text-left"
+            >
+              <div className="flex items-center gap-3">
+                <MapPin className="w-5 h-5 text-slate-500" />
+                <span className="text-sm font-medium text-slate-800">
+                  {t('Saved Delivery Addresses', 'डिलीवरी पते')}
+                </span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            </button>
+          </div>
+        </div>
+
+        {/* 5. OTHERS SECTION (Video 1:28 - 1:35) */}
+        <div className="bg-white border-y sm:border sm:rounded-2xl border-slate-200 overflow-hidden">
+          <div className="px-4 pt-3.5 pb-1.5">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+              {t('Others', 'अन्य')}
+            </h3>
+          </div>
+          <div className="divide-y divide-slate-100">
+            <button
+              type="button"
+              onClick={() =>
+                showToast(
+                  'Zeenkart Creator Program: Share products & earn up to 15% commission on every order!',
+                  'success'
+                )
+              }
+              className="w-full flex items-center justify-between px-4 py-3.5 hover:bg-slate-50 text-left"
+            >
+              <div className="flex items-center gap-3">
+                <Sparkles className="w-5 h-5 text-[#9F2089]" />
+                <span className="text-sm font-medium text-slate-800">
+                  {t('Become a Creator', 'क्रिएटर बनें')}
+                </span>
+              </div>
+              <span className="rounded bg-[#FDF2F8] px-2 py-0.5 text-[10px] font-bold text-[#9F2089]">
+                NEW
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSubView('settings_view')}
+              className="w-full flex items-center justify-between px-4 py-3.5 hover:bg-slate-50 text-left"
+            >
+              <div className="flex items-center gap-3">
+                <Settings className="w-5 h-5 text-slate-500" />
+                <span className="text-sm font-medium text-slate-800">
+                  {t('Settings', 'सेटिंग्स')}
+                </span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setRateModalOpen(true)}
+              className="w-full flex items-center justify-between px-4 py-3.5 hover:bg-slate-50 text-left"
+            >
+              <div className="flex items-center gap-3">
+                <Star className="w-5 h-5 text-amber-500" />
+                <span className="text-sm font-medium text-slate-800">
+                  {t('Rate Zeenkart', 'ज़ीनकार्ट को रेट करें')}
+                </span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            </button>
+
+            <Link
+              to="/policy/terms"
+              className="flex items-center justify-between px-4 py-3.5 hover:bg-slate-50"
+            >
+              <div className="flex items-center gap-3">
+                <FileText className="w-5 h-5 text-slate-500" />
+                <span className="text-sm font-medium text-slate-800">
+                  {t('Legal and Policies', 'कानूनी और नीतियां')}
+                </span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            </Link>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full flex items-center justify-between px-4 py-3.5 hover:bg-rose-50 text-left"
+            >
+              <div className="flex items-center gap-3">
+                <LogOut className="w-5 h-5 text-rose-600" />
+                <span className="text-sm font-bold text-rose-600">
+                  {t('Logout', 'लॉगआउट')}
+                </span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-rose-400" />
+            </button>
+          </div>
+        </div>
+
+        {/* 6. "Made with love for Bharat" Illustrated Footer Card (Video 1:21 & 1:35) */}
+        <div className="pt-4 pb-8 px-4 text-center">
+          <div className="mx-auto max-w-md rounded-2xl bg-gradient-to-b from-white to-[#FDF2F8] border border-pink-100 p-5 shadow-2xs">
+            <div className="flex justify-center mb-2">
+              <ZeenkartLogo size="sm" variant="gradient" />
+            </div>
+            <p className="text-xs font-extrabold text-slate-700 flex items-center justify-center gap-1.5">
+              Made with <Heart className="w-3.5 h-3.5 fill-rose-500 text-rose-500 inline" /> for
+              Bharat 🇮🇳
+            </p>
+            <p className="mt-1 text-[11px] text-slate-400 font-mono">
+              Zeenkart App Version: 30.1 (883)
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Rate Zeenkart Modal */}
+      {rateModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          onClick={() => setRateModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white p-5 text-center shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <ZeenkartLogo size="md" className="mx-auto" />
+            <h3 className="mt-3 text-base font-bold text-slate-900">Enjoying Zeenkart?</h3>
+            <p className="mt-1 text-xs text-slate-500">
+              Tap a star to rate your shopping experience on Zeenkart
+            </p>
+            <div className="mt-4 flex justify-center gap-2">
+              {[1, 2, 3, 4, 5].map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => updateUserExtras({ appRating: s })}
+                  className="p-1 hover:scale-110 transition-transform"
+                >
+                  <Star
+                    className={`w-8 h-8 ${
+                      s <= (userExtras.appRating || 5)
+                        ? 'fill-amber-400 text-amber-400'
+                        : 'text-slate-300'
+                    }`}
+                  />
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setRateModalOpen(false);
+                showToast('Thank you for rating Zeenkart 5 Stars!', 'success');
+              }}
+              className="mt-5 w-full rounded-xl bg-[#9F2089] py-2.5 text-xs font-bold text-white"
+            >
+              Submit Rating
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Refer & Earn Modal */}
+      {referModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          onClick={() => setReferModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h3 className="text-base font-bold text-slate-900">Refer & Earn ₹150</h3>
+              <button
+                type="button"
+                onClick={() => setReferModalOpen(false)}
+                className="p-1 text-slate-400"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="mt-3 text-xs text-slate-600 leading-relaxed">
+              Invite your friends to Zeenkart! They get flat ₹150 off on their first order with code{' '}
+              <strong className="text-[#9F2089]">WELCOME150</strong>, and you earn instant Zeenkart
+              Balance cashback.
+            </p>
+            <div className="mt-4 flex items-center justify-between rounded-xl border border-dashed border-[#9F2089] bg-[#FDF2F8] px-3.5 py-2.5">
+              <span className="font-mono text-sm font-extrabold text-[#9F2089]">ZEENKART150</span>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText('ZEENKART150').catch(() => {});
+                  showToast('Referral code ZEENKART150 copied!', 'success');
+                }}
+                className="inline-flex items-center gap-1 text-xs font-bold text-[#9F2089]"
+              >
+                <Copy className="w-3.5 h-3.5" /> Copy
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

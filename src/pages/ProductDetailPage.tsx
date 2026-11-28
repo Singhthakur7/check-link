@@ -41,6 +41,9 @@ export function ProductDetailPage() {
     setCartDrawerOpen,
     toggleWishlist,
     isWishlisted,
+    recordSharedProduct,
+    toggleFollowShop,
+    userExtras,
   } = useStore();
   const { showToast } = useToast();
 
@@ -178,17 +181,20 @@ export function ProductDetailPage() {
   };
 
   const handleShare = async () => {
+    if (product) {
+      recordSharedProduct(product.id);
+    }
     const shareUrl = window.location.href;
     try {
       if (navigator.share) {
         await navigator.share({ title: product?.name, url: shareUrl });
       } else {
         await navigator.clipboard.writeText(shareUrl);
-        showToast('Product link copied to clipboard', 'success');
+        showToast('Product shared & saved to Shared Products!', 'success');
       }
     } catch {
       await navigator.clipboard.writeText(shareUrl).catch(() => {});
-      showToast('Product link copied to clipboard', 'success');
+      showToast('Product shared & saved to Shared Products!', 'success');
     }
   };
 
@@ -247,7 +253,7 @@ export function ProductDetailPage() {
           action={
             <Link
               to="/shop"
-              className="inline-block px-5 py-2.5 bg-[#0F766E] text-white text-sm font-semibold rounded-lg hover:bg-[#115E59]"
+              className="inline-block px-5 py-2.5 bg-[#9F2089] text-white text-sm font-semibold rounded-lg hover:bg-[#7A1668]"
             >
               Browse All Products
             </Link>
@@ -258,6 +264,8 @@ export function ProductDetailPage() {
   }
 
   const wishlisted = isWishlisted(product.id);
+  const shopName = `${product.brand} Official`;
+  const isShopFollowed = userExtras.followedShops.includes(shopName);
   const averageRating =
     reviews.length > 0
       ? reviews.reduce((s, r) => s + r.rating, 0) / reviews.length
@@ -265,26 +273,26 @@ export function ProductDetailPage() {
   const totalReviewCount = reviews.length > 0 ? reviews.length : product.reviewCount || 0;
 
   return (
-    <div className="pb-24 md:pb-12 bg-[#F8FAFC]">
+    <div className="pb-24 md:pb-12 bg-[#F4F5F7]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8">
         {/* Breadcrumbs */}
         <nav
           aria-label="Breadcrumb"
           className="flex items-center gap-1.5 text-xs text-[#64748B] mb-5 overflow-x-auto whitespace-nowrap no-scrollbar"
         >
-          <Link to="/" className="hover:text-[#0F766E]">
+          <Link to="/" className="hover:text-[#9F2089]">
             Home
           </Link>
           <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-          <Link to="/shop" className="hover:text-[#0F766E]">
-            Shop
+          <Link to="/categories" className="hover:text-[#9F2089]">
+            Categories
           </Link>
           {product.categoryName && (
             <>
               <ChevronRight className="w-3.5 h-3.5 shrink-0" />
               <Link
                 to={`/shop?category=${encodeURIComponent(product.categoryId)}`}
-                className="hover:text-[#0F766E]"
+                className="hover:text-[#9F2089]"
               >
                 {product.categoryName}
               </Link>
@@ -310,7 +318,7 @@ export function ProductDetailPage() {
                   <div className="flex items-center gap-2">
                     <Link
                       to={`/shop?q=${encodeURIComponent(product.brand)}`}
-                      className="font-bold text-[#0F766E] hover:underline"
+                      className="font-bold text-[#9F2089] hover:underline"
                     >
                       {product.brand}
                     </Link>
@@ -320,10 +328,10 @@ export function ProductDetailPage() {
                   <button
                     type="button"
                     onClick={handleShare}
-                    className="inline-flex items-center gap-1.5 text-[#64748B] hover:text-[#0F766E] font-medium"
+                    className="inline-flex items-center gap-1.5 text-[#9F2089] hover:underline font-bold"
                   >
                     <Share2 className="w-3.5 h-3.5" />
-                    Share
+                    Share &amp; Earn
                   </button>
                 </div>
 
@@ -332,13 +340,13 @@ export function ProductDetailPage() {
                 </h1>
 
                 <div className="mt-3 flex flex-wrap items-center gap-2.5 text-sm">
-                  <span className="inline-flex items-center gap-1 bg-[#D1FAE5] text-[#115E59] font-bold px-2 py-0.5 rounded-md tabular-nums">
+                  <span className="inline-flex items-center gap-1 bg-[#038D63] text-white font-bold px-2.5 py-0.5 rounded-full tabular-nums text-xs">
                     {averageRating.toFixed(1)}
-                    <Star className="w-3.5 h-3.5 fill-[#0F766E] text-[#0F766E]" />
+                    <Star className="w-3 h-3 fill-white text-white" />
                   </span>
                   <a
                     href="#reviews"
-                    className="text-xs sm:text-sm text-[#64748B] hover:text-[#0F766E] underline underline-offset-2"
+                    className="text-xs sm:text-sm text-[#64748B] hover:text-[#9F2089] underline underline-offset-2"
                   >
                     {totalReviewCount} ratings &amp; reviews
                   </a>
@@ -346,14 +354,14 @@ export function ProductDetailPage() {
                   <span
                     className={`text-xs sm:text-sm font-semibold ${
                       activeStock > 5
-                        ? 'text-[#0F766E]'
+                        ? 'text-[#038D63]'
                         : activeStock > 0
                         ? 'text-amber-700'
-                        : 'text-[#E85D4F]'
+                        : 'text-rose-600'
                     }`}
                   >
                     {activeStock > 5
-                      ? 'In Stock — Ready to Dispatch'
+                      ? 'Free Delivery · Ready to Dispatch'
                       : activeStock > 0
                       ? `Hurry! Only ${activeStock} left`
                       : 'Currently Out of Stock'}
@@ -362,9 +370,9 @@ export function ProductDetailPage() {
               </div>
 
               {/* Price Block */}
-              <div className="p-4 rounded-xl bg-[#FFFDF7] border border-[#E5E7EB]">
+              <div className="p-4 rounded-xl bg-[#FDF2F8] border border-pink-200">
                 <div className="flex items-baseline flex-wrap gap-2.5">
-                  <span className="text-3xl font-bold text-[#1F2937] tabular-nums">
+                  <span className="text-3xl font-extrabold text-[#1F2937] tabular-nums">
                     {formatCurrency(activeSalePrice, settings.currencySymbol)}
                   </span>
                   {discount > 0 && (
@@ -372,17 +380,19 @@ export function ProductDetailPage() {
                       <span className="text-base text-[#64748B] line-through tabular-nums">
                         MRP {formatCurrency(activePrice, settings.currencySymbol)}
                       </span>
-                      <span className="text-sm font-bold text-[#E85D4F] tabular-nums">
-                        {discount}% OFF (Save{' '}
-                        {formatCurrency(activePrice - activeSalePrice, settings.currencySymbol)})
+                      <span className="text-sm font-bold text-[#038D63] tabular-nums">
+                        {discount}% OFF
                       </span>
                     </>
                   )}
+                  <span className="rounded bg-white px-2 py-0.5 text-xs font-extrabold text-[#9F2089] border border-pink-200">
+                    UPI Special Price
+                  </span>
                 </div>
                 <p className="text-xs text-[#64748B] mt-1.5">
                   Inclusive of all taxes · Use code{' '}
-                  <span className="font-mono font-bold text-[#0F766E]">ZEEN10</span> for extra 10%
-                  off above ₹999
+                  <span className="font-mono font-bold text-[#9F2089]">ZEEN10</span> for extra 10%
+                  off · 7 Days Easy Return
                 </p>
               </div>
 
@@ -395,8 +405,8 @@ export function ProductDetailPage() {
               {/* Variant / Size / Color Selector */}
               {product.variants && product.variants.length > 0 && (
                 <div className="space-y-2.5">
-                  <p className="text-xs font-semibold text-[#64748B] uppercase tracking-wider">
-                    Select {product.variants[0].optionType || 'Option'}:{' '}
+                  <p className="text-xs font-bold text-[#64748B] uppercase tracking-wider">
+                    Select {product.variants[0].optionType || 'Size'}:{' '}
                     <span className="text-[#1F2937] normal-case">{selectedVariant?.name}</span>
                   </p>
                   <div className="grid grid-cols-2 sm:grid-cols-2 gap-2.5">
@@ -409,11 +419,11 @@ export function ProductDetailPage() {
                           onClick={() => setSelectedVariant(variant)}
                           className={`text-left p-3 rounded-xl border transition-all ${
                             isSelected
-                              ? 'border-[#0F766E] bg-[#F0FDF9] ring-1 ring-[#0F766E]'
-                              : 'border-[#E5E7EB] hover:border-[#0F766E]/60 bg-white'
+                              ? 'border-[#9F2089] bg-[#FDF2F8] ring-1 ring-[#9F2089]'
+                              : 'border-[#E5E7EB] hover:border-[#9F2089]/60 bg-white'
                           }`}
                         >
-                          <p className="text-sm font-semibold text-[#1F2937] leading-tight">
+                          <p className="text-sm font-bold text-[#1F2937] leading-tight">
                             {variant.name}
                           </p>
                           <p className="text-xs text-[#64748B] mt-1 tabular-nums">
@@ -435,7 +445,7 @@ export function ProductDetailPage() {
                       type="button"
                       onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                       aria-label="Decrease quantity"
-                      className="w-10 h-full flex items-center justify-center text-[#1F2937] hover:bg-[#D1FAE5]/60 rounded-l-lg"
+                      className="w-10 h-full flex items-center justify-center text-[#1F2937] hover:bg-pink-50 rounded-l-lg"
                     >
                       <Minus className="w-4 h-4" />
                     </button>
@@ -446,7 +456,7 @@ export function ProductDetailPage() {
                       type="button"
                       onClick={() => setQuantity((q) => Math.min(Math.max(1, activeStock), q + 1))}
                       aria-label="Increase quantity"
-                      className="w-10 h-full flex items-center justify-center text-[#1F2937] hover:bg-[#D1FAE5]/60 rounded-r-lg"
+                      className="w-10 h-full flex items-center justify-center text-[#1F2937] hover:bg-pink-50 rounded-r-lg"
                     >
                       <Plus className="w-4 h-4" />
                     </button>
@@ -459,7 +469,7 @@ export function ProductDetailPage() {
                       addToCart(product, quantity, selectedVariant);
                       setCartDrawerOpen(true);
                     }}
-                    className="flex-1 h-12 inline-flex items-center justify-center gap-2 px-5 bg-[#0F766E] text-white text-sm font-semibold rounded-lg hover:bg-[#115E59] transition-colors disabled:bg-[#E5E7EB] disabled:text-[#64748B]"
+                    className="flex-1 h-12 inline-flex items-center justify-center gap-2 px-5 border-2 border-[#9F2089] text-[#9F2089] bg-white text-sm font-bold rounded-xl hover:bg-[#FDF2F8] transition-colors disabled:opacity-50"
                   >
                     <ShoppingBag className="w-4 h-4" />
                     {activeStock <= 0 ? 'Out of Stock' : 'Add to Cart'}
@@ -469,10 +479,10 @@ export function ProductDetailPage() {
                     type="button"
                     onClick={() => toggleWishlist(product.id)}
                     aria-label={wishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
-                    className={`h-12 w-12 rounded-lg border flex items-center justify-center transition-colors shrink-0 ${
+                    className={`h-12 w-12 rounded-xl border flex items-center justify-center transition-colors shrink-0 ${
                       wishlisted
-                        ? 'bg-[#E85D4F] border-[#E85D4F] text-white'
-                        : 'border-[#E5E7EB] text-[#64748B] hover:border-[#E85D4F] hover:text-[#E85D4F]'
+                        ? 'bg-rose-500 border-rose-500 text-white'
+                        : 'border-[#E5E7EB] text-[#64748B] hover:border-rose-500 hover:text-rose-500'
                     }`}
                   >
                     <Heart className={`w-5 h-5 ${wishlisted ? 'fill-current' : ''}`} />
@@ -486,7 +496,7 @@ export function ProductDetailPage() {
                     addToCart(product, quantity, selectedVariant);
                     navigate('/checkout');
                   }}
-                  className="w-full h-12 text-sm font-bold text-[#0F766E] bg-[#D1FAE5]/60 border border-[#0F766E]/30 rounded-lg hover:bg-[#D1FAE5] transition-colors disabled:opacity-50"
+                  className="w-full h-12 text-sm font-bold text-white bg-[#9F2089] rounded-xl hover:bg-[#7A1668] shadow-sm transition-colors disabled:opacity-50"
                 >
                   Buy Now — Cash on Delivery Available
                 </button>
@@ -495,7 +505,7 @@ export function ProductDetailPage() {
               {/* PIN Code Delivery Checker */}
               <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] space-y-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-[#1F2937]">
-                  <MapPin className="w-4 h-4 text-[#0F766E]" />
+                  <MapPin className="w-4 h-4 text-[#9F2089]" />
                   Check Delivery &amp; COD Availability
                 </div>
                 <form onSubmit={handleCheckPinCode} className="flex gap-2">
@@ -505,13 +515,13 @@ export function ProductDetailPage() {
                     maxLength={6}
                     value={pinCode}
                     onChange={(e) => setPinCode(e.target.value.replace(/[^0-9]/g, ''))}
-                    placeholder="Enter 6-digit PIN code (e.g. 110005)"
-                    className="flex-1 px-3.5 py-2.5 text-sm bg-white border border-[#E5E7EB] rounded-lg focus:outline-none focus:border-[#0F766E] font-mono"
+                    placeholder="Enter 6-digit PIN code (e.g. 483501)"
+                    className="flex-1 px-3.5 py-2.5 text-sm bg-white border border-[#E5E7EB] rounded-lg focus:outline-none focus:border-[#9F2089] font-mono"
                   />
                   <button
                     type="submit"
                     disabled={pinLoading}
-                    className="px-4 py-2.5 text-sm font-semibold bg-[#0F766E] text-white rounded-lg hover:bg-[#115E59] disabled:opacity-50"
+                    className="px-4 py-2.5 text-sm font-bold bg-[#9F2089] text-white rounded-lg hover:bg-[#7A1668] disabled:opacity-50"
                   >
                     {pinLoading ? 'Checking...' : 'Check'}
                   </button>
@@ -520,7 +530,7 @@ export function ProductDetailPage() {
                 {pinResult && (
                   <div
                     className={`text-xs pt-1 ${
-                      pinResult.serviceable ? 'text-[#115E59]' : 'text-[#E85D4F]'
+                      pinResult.serviceable ? 'text-[#038D63]' : 'text-rose-600'
                     }`}
                   >
                     {pinResult.serviceable ? (
@@ -540,28 +550,41 @@ export function ProductDetailPage() {
                 )}
               </div>
 
-              {/* Seller Information Card */}
+              {/* Seller Information Card with Follow Shop button */}
               <div className="p-4 rounded-xl bg-white border border-[#E5E7EB] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-[#D1FAE5] text-[#0F766E] flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-lg bg-[#FDF2F8] text-[#9F2089] flex items-center justify-center shrink-0">
                     <Store className="w-5 h-5" />
                   </div>
                   <div>
                     <p className="text-xs text-[#64748B]">Sold by</p>
                     <p className="text-sm font-bold text-[#1F2937]">
-                      {product.brand} Official · Zeenkart Assured
+                      {shopName} · Zeenkart Mall
                     </p>
-                    <p className="text-[11px] text-[#115E59] font-medium">
-                      4.8★ Seller Rating · 98% On-Time Dispatch · GST Invoice
+                    <p className="text-[11px] text-[#038D63] font-semibold">
+                      4.8★ Supplier Rating · 7 Days Easy Returns
                     </p>
                   </div>
                 </div>
-                <Link
-                  to={`/shop?q=${encodeURIComponent(product.brand)}`}
-                  className="px-3.5 py-2 text-xs font-semibold text-[#0F766E] border border-[#0F766E] rounded-lg hover:bg-[#D1FAE5]/40 text-center whitespace-nowrap"
-                >
-                  View Store
-                </Link>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleFollowShop(shopName)}
+                    className={`px-3.5 py-2 text-xs font-bold rounded-lg border transition-colors ${
+                      isShopFollowed
+                        ? 'border-slate-300 bg-slate-100 text-slate-700'
+                        : 'border-[#9F2089] text-[#9F2089] hover:bg-[#FDF2F8]'
+                    }`}
+                  >
+                    {isShopFollowed ? 'Following Shop' : '+ Follow Shop'}
+                  </button>
+                  <Link
+                    to={`/shop?q=${encodeURIComponent(product.brand)}`}
+                    className="px-3.5 py-2 text-xs font-bold text-white bg-[#9F2089] rounded-lg hover:bg-[#7A1668] text-center whitespace-nowrap"
+                  >
+                    View Shop
+                  </Link>
+                </div>
               </div>
 
               {/* Delivery, Return & Warranty Details */}
@@ -866,18 +889,18 @@ export function ProductDetailPage() {
       </div>
 
       {/* Mobile Sticky Purchase Bar */}
-      <div className="fixed bottom-0 inset-x-0 z-30 md:hidden bg-white border-t border-[#E5E7EB] px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.08)]">
+      <div className="fixed bottom-0 inset-x-0 z-30 md:hidden bg-white border-t border-slate-200 px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.08)]">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-base font-bold text-[#1F2937] tabular-nums leading-tight">
+            <p className="text-base font-extrabold text-slate-900 tabular-nums leading-tight">
               {formatCurrency(activeSalePrice, settings.currencySymbol)}
             </p>
             {discount > 0 ? (
-              <p className="text-[11px] text-[#E85D4F] font-semibold tabular-nums">
-                {discount}% OFF · COD Ready
+              <p className="text-[11px] text-[#038D63] font-bold tabular-nums">
+                {discount}% OFF · Free Delivery
               </p>
             ) : (
-              <p className="text-[11px] text-[#0F766E] font-medium">Free Delivery</p>
+              <p className="text-[11px] text-[#038D63] font-medium">Free Delivery</p>
             )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -888,7 +911,7 @@ export function ProductDetailPage() {
                 addToCart(product, quantity, selectedVariant);
                 setCartDrawerOpen(true);
               }}
-              className="px-3.5 py-2.5 text-xs font-semibold border border-[#0F766E] text-[#0F766E] rounded-lg disabled:opacity-50"
+              className="px-3.5 py-2.5 text-xs font-bold border-2 border-[#9F2089] text-[#9F2089] rounded-xl disabled:opacity-50"
             >
               Add to Cart
             </button>
@@ -899,7 +922,7 @@ export function ProductDetailPage() {
                 addToCart(product, quantity, selectedVariant);
                 navigate('/checkout');
               }}
-              className="px-4 py-2.5 text-xs font-semibold bg-[#0F766E] text-white rounded-lg disabled:opacity-50"
+              className="px-4 py-2.5 text-xs font-bold bg-[#9F2089] text-white rounded-xl disabled:opacity-50"
             >
               Buy Now
             </button>

@@ -39,6 +39,79 @@ const LEGACY_WISHLIST_KEY = 'krona_guest_wishlist_v1';
 const LOCAL_SAVED_FOR_LATER_KEY = 'zeenkart_saved_for_later_v1';
 const LOCAL_RECENTLY_VIEWED_KEY = 'zeenkart_recently_viewed_v1';
 const LOCAL_SEARCH_HISTORY_KEY = 'zeenkart_search_history_v1';
+const LOCAL_ONBOARDING_KEY = 'zeenkart_onboarding_v2';
+const LOCAL_LOCATION_KEY = 'zeenkart_delivery_location_v1';
+const LOCAL_EXTRAS_KEY = 'zeenkart_user_extras_v1';
+
+export interface OnboardingPreferences {
+  completed: boolean;
+  gender: 'Female' | 'Male' | '';
+  ageGroup: '0-18 years' | '19-24 years' | '25-40 years' | '40+ years' | '';
+  language: string;
+  permissionsAsked: boolean;
+}
+
+export interface DeliveryLocation {
+  city: string;
+  pinCode: string;
+  stateName?: string;
+}
+
+export interface BankAccountInfo {
+  accountHolderName: string;
+  accountNumber: string;
+  ifscCode: string;
+  bankName: string;
+  verified: boolean;
+}
+
+export interface UserExtrasProfile {
+  dob: string;
+  gender: string;
+  maritalStatus: string;
+  numberOfKids: string;
+  education: string;
+  monthlyIncome: string;
+  workplace: string;
+  upiId: string;
+  upiVerified: boolean;
+  bankDetails: BankAccountInfo | null;
+  shareTextAsImage: boolean;
+  sharedProductIds: string[];
+  followedShops: string[];
+  appRating: number;
+}
+
+const DEFAULT_ONBOARDING: OnboardingPreferences = {
+  completed: false,
+  gender: '',
+  ageGroup: '',
+  language: 'en',
+  permissionsAsked: false,
+};
+
+const DEFAULT_LOCATION: DeliveryLocation = {
+  city: 'Katni',
+  pinCode: '483501',
+  stateName: 'Madhya Pradesh',
+};
+
+const DEFAULT_USER_EXTRAS: UserExtrasProfile = {
+  dob: '',
+  gender: 'Male',
+  maritalStatus: 'Single',
+  numberOfKids: '0',
+  education: 'Graduation / B.Tech',
+  monthlyIncome: '₹25,000 - ₹50,000',
+  workplace: 'Zeenkart Creator Studio',
+  upiId: '7581030272@ptsbi',
+  upiVerified: true,
+  bankDetails: null,
+  shareTextAsImage: true,
+  sharedProductIds: ['prod_women_printed_gown_485', 'prod_banarasi_silk_saree_391'],
+  followedShops: ['Zeen Ethnic Official', 'Aarav Loom Studio', 'SoundPro Studio'],
+  appRating: 5,
+};
 
 interface StoreContextValue {
   products: Product[];
@@ -73,6 +146,31 @@ interface StoreContextValue {
   addSearchHistory: (term: string) => void;
   removeSearchHistoryItem: (term: string) => void;
   clearSearchHistory: () => void;
+  // Video-referenced Onboarding, Splash, Language, Location & Extras
+  showSplash: boolean;
+  setShowSplash: (show: boolean) => void;
+  onboardingOpen: boolean;
+  setOnboardingOpen: (open: boolean) => void;
+  onboardingPrefs: OnboardingPreferences;
+  updateOnboardingPrefs: (partial: Partial<OnboardingPreferences>) => void;
+  replayOnboarding: () => void;
+  language: string;
+  setLanguage: (langCode: string) => void;
+  languageModalOpen: boolean;
+  setLanguageModalOpen: (open: boolean) => void;
+  t: (enText: string, hiText?: string) => string;
+  deliveryLocation: DeliveryLocation;
+  setDeliveryLocation: (loc: DeliveryLocation) => void;
+  locationModalOpen: boolean;
+  setLocationModalOpen: (open: boolean) => void;
+  authSheetOpen: boolean;
+  setAuthSheetOpen: (open: boolean) => void;
+  easyReturnModalOpen: boolean;
+  setEasyReturnModalOpen: (open: boolean) => void;
+  userExtras: UserExtrasProfile;
+  updateUserExtras: (partial: Partial<UserExtrasProfile>) => void;
+  recordSharedProduct: (productId: string) => void;
+  toggleFollowShop: (shopName: string) => void;
 }
 
 const StoreContext = createContext<StoreContextValue | undefined>(undefined);
@@ -122,8 +220,44 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     readLocalJson<string[]>(LOCAL_SEARCH_HISTORY_KEY, [])
   );
 
+  const [onboardingPrefs, setOnboardingPrefs] = useState<OnboardingPreferences>(() =>
+    readLocalJson<OnboardingPreferences>(LOCAL_ONBOARDING_KEY, DEFAULT_ONBOARDING)
+  );
+  // Show brief splash screen on initial load just like the reference video
+  const [showSplash, setShowSplash] = useState<boolean>(() => {
+    try {
+      const seenSession = window.sessionStorage.getItem('zeenkart_splash_seen');
+      if (seenSession) return false;
+      window.sessionStorage.setItem('zeenkart_splash_seen', '1');
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  const [onboardingOpen, setOnboardingOpen] = useState<boolean>(false);
+  const [languageModalOpen, setLanguageModalOpen] = useState<boolean>(false);
+  const [locationModalOpen, setLocationModalOpen] = useState<boolean>(false);
+  const [authSheetOpen, setAuthSheetOpen] = useState<boolean>(false);
+  const [easyReturnModalOpen, setEasyReturnModalOpen] = useState<boolean>(false);
+
+  const [deliveryLocation, setDeliveryLocationState] = useState<DeliveryLocation>(() =>
+    readLocalJson<DeliveryLocation>(LOCAL_LOCATION_KEY, DEFAULT_LOCATION)
+  );
+  const [userExtras, setUserExtras] = useState<UserExtrasProfile>(() =>
+    readLocalJson<UserExtrasProfile>(LOCAL_EXTRAS_KEY, DEFAULT_USER_EXTRAS)
+  );
+
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
+
+  // Auto-fade splash screen after 1.6s
+  useEffect(() => {
+    if (!showSplash) return;
+    const timer = window.setTimeout(() => {
+      setShowSplash(false);
+    }, 1600);
+    return () => window.clearTimeout(timer);
+  }, [showSplash]);
 
   // Real-time catalog subscriptions (preserving existing Firestore listeners)
   useEffect(() => {
@@ -192,23 +326,34 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const loadingCatalog = dbProducts === null;
   const isDatabaseSeeded = Boolean(dbProducts && dbProducts.length > 0);
 
+  // Merge Firestore products with our expanded 18-category seed products so all categories have rich products
   const products: Product[] = useMemo(() => {
-    if (dbProducts && dbProducts.length > 0) return dbProducts;
-    if (dbProducts === null) return [];
-    return SEED_PRODUCTS.map((p) => ({
+    const seededList = SEED_PRODUCTS.map((p) => ({
       ...p,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     }));
+    if (dbProducts && dbProducts.length > 0) {
+      const dbIds = new Set(dbProducts.map((p) => p.id));
+      const additionalSeeds = seededList.filter((p) => !dbIds.has(p.id));
+      return [...dbProducts, ...additionalSeeds];
+    }
+    if (dbProducts === null) return seededList;
+    return seededList;
   }, [dbProducts]);
 
+  // Merge Firestore categories with all 18 SEED_CATEGORIES so the split-pane Categories screen always has all 18 departments
   const categories: Category[] = useMemo(() => {
-    if (dbCategories && dbCategories.length > 0) return dbCategories;
-    return SEED_CATEGORIES.map((c) => ({
+    const seededCats = SEED_CATEGORIES.map((c) => ({
       ...c,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     }));
+    if (dbCategories && dbCategories.length > 0) {
+      const byId = new Map(dbCategories.map((c) => [c.id, c]));
+      return seededCats.map((seedCat) => byId.get(seedCat.id) || seedCat);
+    }
+    return seededCats;
   }, [dbCategories]);
 
   const brands: Brand[] = useMemo(() => {
@@ -237,16 +382,95 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }));
   }, [dbSections]);
 
-  // Enforce Zeenkart brand identity even if an older storeSettings doc existed before the rebrand
+  // Enforce Zeenkart brand identity
   const settings: StoreSettings = useMemo(() => {
     if (!dbSettings) return DEFAULT_STORE_SETTINGS;
-    const isOldBrand = dbSettings.storeName?.toLowerCase().includes('krona');
+    const isOldBrand =
+      dbSettings.storeName?.toLowerCase().includes('krona') ||
+      dbSettings.storeName?.toLowerCase().includes('meesho');
     return {
       ...DEFAULT_STORE_SETTINGS,
       ...dbSettings,
       storeName: isOldBrand || !dbSettings.storeName ? 'Zeenkart' : dbSettings.storeName,
     };
   }, [dbSettings]);
+
+  const updateOnboardingPrefs = useCallback((partial: Partial<OnboardingPreferences>) => {
+    setOnboardingPrefs((prev) => {
+      const next = { ...prev, ...partial };
+      writeLocalJson(LOCAL_ONBOARDING_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const replayOnboarding = useCallback(() => {
+    setShowSplash(true);
+    setOnboardingOpen(true);
+  }, []);
+
+  const setLanguage = useCallback(
+    (langCode: string) => {
+      updateOnboardingPrefs({ language: langCode });
+      showToast(
+        langCode === 'hi' ? 'भाषा हिंदी में बदल दी गई है' : `Language updated to ${langCode.toUpperCase()}`,
+        'success'
+      );
+    },
+    [updateOnboardingPrefs, showToast]
+  );
+
+  const t = useCallback(
+    (enText: string, hiText?: string) => {
+      if (onboardingPrefs.language === 'hi' && hiText) return hiText;
+      return enText;
+    },
+    [onboardingPrefs.language]
+  );
+
+  const setDeliveryLocation = useCallback(
+    (loc: DeliveryLocation) => {
+      setDeliveryLocationState(loc);
+      writeLocalJson(LOCAL_LOCATION_KEY, loc);
+      showToast(`Delivering to ${loc.city} - ${loc.pinCode}`, 'success');
+    },
+    [showToast]
+  );
+
+  const updateUserExtras = useCallback((partial: Partial<UserExtrasProfile>) => {
+    setUserExtras((prev) => {
+      const next = { ...prev, ...partial };
+      writeLocalJson(LOCAL_EXTRAS_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const recordSharedProduct = useCallback((productId: string) => {
+    setUserExtras((prev) => {
+      const exists = prev.sharedProductIds.includes(productId);
+      const nextIds = exists
+        ? prev.sharedProductIds
+        : [productId, ...prev.sharedProductIds].slice(0, 20);
+      const next = { ...prev, sharedProductIds: nextIds };
+      writeLocalJson(LOCAL_EXTRAS_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const toggleFollowShop = useCallback(
+    (shopName: string) => {
+      setUserExtras((prev) => {
+        const exists = prev.followedShops.includes(shopName);
+        const nextShops = exists
+          ? prev.followedShops.filter((s) => s !== shopName)
+          : [...prev.followedShops, shopName];
+        const next = { ...prev, followedShops: nextShops };
+        writeLocalJson(LOCAL_EXTRAS_KEY, next);
+        showToast(exists ? `Unfollowed ${shopName}` : `Following ${shopName}`, 'info');
+        return next;
+      });
+    },
+    [showToast]
+  );
 
   const persistCart = useCallback(
     (nextItems: CartItem[]) => {
@@ -508,6 +732,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         addSearchHistory,
         removeSearchHistoryItem,
         clearSearchHistory,
+        showSplash,
+        setShowSplash,
+        onboardingOpen,
+        setOnboardingOpen,
+        onboardingPrefs,
+        updateOnboardingPrefs,
+        replayOnboarding,
+        language: onboardingPrefs.language || 'en',
+        setLanguage,
+        languageModalOpen,
+        setLanguageModalOpen,
+        t,
+        deliveryLocation,
+        setDeliveryLocation,
+        locationModalOpen,
+        setLocationModalOpen,
+        authSheetOpen,
+        setAuthSheetOpen,
+        easyReturnModalOpen,
+        setEasyReturnModalOpen,
+        userExtras,
+        updateUserExtras,
+        recordSharedProduct,
+        toggleFollowShop,
       }}
     >
       {children}

@@ -1,13 +1,11 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Grid2X2, Heart, Home, Package, User } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { Grid2X2, Home, Package, User, Wallet } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 
 export function MobileBottomNav() {
   const { pathname } = useLocation();
-  const { user } = useAuth();
-  const { wishlistIds } = useStore();
+  const { t } = useStore();
 
   // Hide on product detail pages & checkout where sticky purchase/action bars are shown
   const isPdpOrCheckout =
@@ -17,34 +15,48 @@ export function MobileBottomNav() {
 
   if (isPdpOrCheckout) return null;
 
+  // Section 13: Exact 5 Fixed Bottom Navigation Items:
+  // 1. Home  2. Categories  3. My Orders  4. Wallet  5. Account
   const items = [
-    { label: 'Home', to: '/', icon: Home, active: pathname === '/' },
-    { label: 'Categories', to: '/shop', icon: Grid2X2, active: pathname.startsWith('/shop') },
     {
-      label: 'Wishlist',
-      to: '/wishlist',
-      icon: Heart,
-      active: pathname === '/wishlist',
-      badge: wishlistIds.length,
+      label: t('Home', 'होम'),
+      to: '/',
+      icon: Home,
+      active: pathname === '/',
     },
     {
-      label: 'Orders',
-      to: '/track-order',
+      label: t('Categories', 'कैटेगरी'),
+      to: '/categories',
+      icon: Grid2X2,
+      active: pathname.startsWith('/categories') || pathname.startsWith('/shop'),
+    },
+    {
+      label: t('My Orders', 'मेरे ऑर्डर'),
+      to: '/orders',
       icon: Package,
-      active: pathname.startsWith('/track-order') || pathname.startsWith('/order-confirmation'),
+      active:
+        pathname.startsWith('/orders') ||
+        pathname.startsWith('/track-order') ||
+        pathname.startsWith('/order-confirmation'),
     },
     {
-      label: user ? 'Account' : 'Login',
-      to: user ? '/account' : '/login',
+      label: t('Wallet', 'वॉलेट'),
+      to: '/wallet',
+      icon: Wallet,
+      active: pathname.startsWith('/wallet'),
+    },
+    {
+      label: t('Account', 'अकाउंट'),
+      to: '/account',
       icon: User,
-      active: pathname === '/account' || pathname === '/login' || pathname === '/signup',
+      active: pathname.startsWith('/account') || pathname === '/login' || pathname === '/signup',
     },
   ];
 
   return (
     <nav
-      aria-label="Mobile quick navigation"
-      className="fixed bottom-0 inset-x-0 z-30 lg:hidden bg-white border-t border-[#E5E7EB] shadow-[0_-2px_10px_rgba(15,23,42,0.06)]"
+      aria-label="Mobile bottom navigation"
+      className="fixed bottom-0 inset-x-0 z-30 lg:hidden bg-white border-t border-slate-200 shadow-[0_-2px_12px_rgba(15,23,42,0.06)]"
     >
       <div className="grid grid-cols-5 h-14">
         {items.map((item) => {
@@ -53,19 +65,17 @@ export function MobileBottomNav() {
             <Link
               key={item.to}
               to={item.to}
-              className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
-                item.active ? 'text-[#0F766E] font-semibold' : 'text-[#64748B]'
+              className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors ${
+                item.active
+                  ? 'text-[#9F2089] font-bold'
+                  : 'text-slate-500 font-medium hover:text-slate-800'
               }`}
             >
-              <span className="relative">
-                <Icon className={`w-5 h-5 ${item.active ? 'stroke-[2.25]' : ''}`} />
-                {item.badge && item.badge > 0 ? (
-                  <span className="absolute -top-1.5 -right-2 min-w-4 h-4 px-1 bg-[#E85D4F] text-white text-[9px] font-bold rounded-full flex items-center justify-center tabular-nums">
-                    {item.badge}
-                  </span>
-                ) : null}
-              </span>
-              <span className="leading-none">{item.label}</span>
+              {item.active && (
+                <span className="absolute top-0 inset-x-3 h-0.5 rounded-b-full bg-[#9F2089]" />
+              )}
+              <Icon className={`w-5 h-5 ${item.active ? 'stroke-[2.4]' : 'stroke-[1.8]'}`} />
+              <span className="leading-none truncate max-w-[68px]">{item.label}</span>
             </Link>
           );
         })}
