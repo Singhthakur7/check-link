@@ -258,7 +258,7 @@ export function OrdersPage() {
                 Sign up to check your live order details & refunds
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Verify your mobile number with OTP or Google to track your purchases and rate products.
+                Login with Mobile OTP, Email ID & Password, or Google to track your purchases and rate products.
               </p>
             </div>
             <button

@@ -28,7 +28,9 @@ function loadFirebaseWebConfig(): FirebaseWebConfig {
   return {};
 }
 
-async function verifyFirebaseIdToken(idToken: string): Promise<{ uid: string; email: string; emailVerified: boolean } | null> {
+async function verifyFirebaseIdToken(
+  idToken: string
+): Promise<{ uid: string; email: string; emailVerified: boolean; phoneNumber: string } | null> {
   const fbConfig = loadFirebaseWebConfig();
   if (!fbConfig.apiKey || !idToken || idToken.length > 4096) {
     return null;
@@ -45,18 +47,44 @@ async function verifyFirebaseIdToken(idToken: string): Promise<{ uid: string; em
     );
     if (!response.ok) return null;
     const data = (await response.json()) as {
-      users?: Array<{ localId?: string; email?: string; emailVerified?: boolean }>;
+      users?: Array<{
+        localId?: string;
+        email?: string;
+        emailVerified?: boolean;
+        phoneNumber?: string;
+      }>;
     };
     const user = data.users?.[0];
-    if (!user?.localId || !user.email) return null;
+    if (!user?.localId) return null;
     return {
       uid: user.localId,
-      email: user.email,
+      email: user.email || '',
       emailVerified: Boolean(user.emailVerified),
+      phoneNumber: user.phoneNumber || '',
     };
   } catch {
     return null;
   }
+}
+
+async function requireAuthenticatedUser(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+): Promise<void> {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Authentication required. Please sign in to continue.' });
+    return;
+  }
+  const token = authHeader.slice(7).trim();
+  const verified = await verifyFirebaseIdToken(token);
+  if (!verified) {
+    res.status(401).json({ error: 'Invalid or expired user session. Please sign in again.' });
+    return;
+  }
+  res.locals.user = verified;
+  next();
 }
 
 async function requireVerifiedAdmin(
@@ -246,6 +274,139 @@ async function startServer() {
     } catch (error) {
       res.status(500).json({ error: error instanceof Error ? error.message : 'Cloudinary delete failed' });
     }
+  });
+
+  // Razorpay Configuration Status (Exposes only whether server keys are configured and the public keyId)
+  app.get('/api/razorpay/config', (_req, res) => {
+    const keyId = (process.env.RAZORPAY_KEY_ID || '').trim();
+    const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
+    const configured = Boolean(keyId && keySecret);
+    res.json({
+      configured,
+      keyId: configured ? keyId : '',
+    });
+  });
+
+  // Authenticated Server-Side Razorpay Order Creation
+  app.post('/api/razorpay/create-order', requireAuthenticatedUser, async (req, res) => {
+    const keyId = (process.env.RAZORPAY_KEY_ID || '').trim();
+    const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
+
+    if (!keyId || !keySecret) {
+      res.status(503).json({
+        error:
+          'Razorpay credentials (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET) are not configured in server environment secrets.',
+      });
+      return;
+    }
+
+    const rawAmount = Number(req.body?.amountInRupees);
+    if (!Number.isFinite(rawAmount) || rawAmount < 1 || rawAmount > 500000) {
+      res.status(400).json({ error: 'Invalid order amount for Razorpay payment.' });
+      return;
+    }
+
+    const amountInPaise = Math.round(rawAmount * 100);
+    const rawReceipt =
+      typeof req.body?.receipt === 'string' ? req.body.receipt.trim() : `zk_${Date.now()}`;
+    const safeReceipt = rawReceipt.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || `zk_${Date.now()}`;
+    const verifiedUser = res.locals.user as { uid: string };
+
+    try {
+      const basicAuth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+      const rzpResponse = await fetch('https://api.razorpay.com/v1/orders', {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${basicAuth}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          amount: amountInPaise,
+          currency: 'INR',
+          receipt: safeReceipt,
+          notes: {
+            platform: 'Zeenkart',
+            userId: verifiedUser.uid,
+          },
+        }),
+      });
+
+      const rzpData = (await rzpResponse.json()) as {
+        id?: string;
+        amount?: number;
+        currency?: string;
+        error?: { description?: string };
+      };
+
+      if (!rzpResponse.ok || !rzpData.id) {
+        res.status(502).json({
+          error:
+            rzpData.error?.description ||
+            'Unable to initialize Razorpay order. Please check your Razorpay account status.',
+        });
+        return;
+      }
+
+      res.json({
+        orderId: rzpData.id,
+        amount: rzpData.amount ?? amountInPaise,
+        currency: rzpData.currency ?? 'INR',
+        keyId,
+      });
+    } catch (error) {
+      res.status(500).json({
+        error: error instanceof Error ? error.message : 'Failed to connect to Razorpay API.',
+      });
+    }
+  });
+
+  // Authenticated Server-Side Razorpay HMAC-SHA256 Payment Signature Verification
+  app.post('/api/razorpay/verify-payment', requireAuthenticatedUser, (req, res) => {
+    const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
+    if (!keySecret) {
+      res.status(503).json({
+        error: 'RAZORPAY_KEY_SECRET is not configured on the server.',
+      });
+      return;
+    }
+
+    const razorpayOrderId =
+      typeof req.body?.razorpay_order_id === 'string' ? req.body.razorpay_order_id.trim() : '';
+    const razorpayPaymentId =
+      typeof req.body?.razorpay_payment_id === 'string' ? req.body.razorpay_payment_id.trim() : '';
+    const razorpaySignature =
+      typeof req.body?.razorpay_signature === 'string' ? req.body.razorpay_signature.trim() : '';
+
+    if (
+      !/^order_[a-zA-Z0-9]+$/.test(razorpayOrderId) ||
+      !/^pay_[a-zA-Z0-9]+$/.test(razorpayPaymentId) ||
+      !/^[a-fA-F0-9]{64}$/.test(razorpaySignature)
+    ) {
+      res.status(400).json({ error: 'Invalid Razorpay payment verification payload.' });
+      return;
+    }
+
+    const expectedSignature = crypto
+      .createHmac('sha256', keySecret)
+      .update(`${razorpayOrderId}|${razorpayPaymentId}`)
+      .digest('hex');
+
+    const expectedBuf = Buffer.from(expectedSignature, 'hex');
+    const receivedBuf = Buffer.from(razorpaySignature, 'hex');
+
+    if (
+      expectedBuf.length !== receivedBuf.length ||
+      !crypto.timingSafeEqual(expectedBuf, receivedBuf)
+    ) {
+      res.status(400).json({ error: 'Razorpay payment signature verification failed.' });
+      return;
+    }
+
+    res.json({
+      verified: true,
+      orderId: razorpayOrderId,
+      paymentId: razorpayPaymentId,
+    });
   });
 
   // SEO robots.txt

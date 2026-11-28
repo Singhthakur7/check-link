@@ -8,7 +8,10 @@ import type {
   StoreSettings,
 } from '../types';
 
+export const ZEENKART_LOGO_URL = '/assets/aistudio/IMG-20261128-WA0029_6babfd7a.jpg';
+
 export const ASSET_IMAGES = {
+  brandLogo: ZEENKART_LOGO_URL,
   // Multi-category Zeenkart lifestyle & fashion studio photography
   heroFestive: '/src/assets/images/zeenkart_hero_festive_fashion_1795855543210.jpg',
   womenFashion: '/src/assets/images/zeenkart_cat_women_fashion_1795855544373.jpg',
@@ -67,9 +70,9 @@ export const ZEENKART_LANGUAGES = [
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   storeName: 'Zeenkart',
-  tagline: 'Lowest prices on Women Ethnic, Western, Men, Home, Beauty, Books, Electronics & More.',
-  logoUrl: '',
-  faviconUrl: '',
+  tagline: 'Shop Smart • Live Better — Lowest prices on Fashion, Home, Beauty, Books, Electronics & More.',
+  logoUrl: ZEENKART_LOGO_URL,
+  faviconUrl: ZEENKART_LOGO_URL,
   email: 'support@zeenkart.in',
   phone: '+91 98701 80414',
   whatsapp: '919870180414',

@@ -3,12 +3,17 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
   MapPin,
   Phone,
   RefreshCw,
   ShieldCheck,
   Sparkles,
   Truck,
+  User,
   X,
 } from 'lucide-react';
 import type { ConfirmationResult } from 'firebase/auth';
@@ -17,18 +22,20 @@ import { useStore } from '../../context/StoreContext';
 import { useToast } from '../../context/ToastContext';
 import {
   formatAuthError,
+  loginWithEmail,
   loginWithGoogle,
+  requestPasswordReset,
   sendIndianPhoneOtp,
+  signupWithEmail,
   verifyPhoneOtp,
 } from '../../services/authService';
-import { ASSET_IMAGES, ZEENKART_LANGUAGES } from '../../utils/seedData';
+import { ASSET_IMAGES, ZEENKART_LANGUAGES, ZEENKART_LOGO_URL } from '../../utils/seedData';
 
 /**
- * Custom Zeenkart Z Monogram Logo replacing the reference video's M symbol everywhere.
+ * Official Zeenkart Brand Logo Component using the uploaded Zeenkart logo image.
  */
 export function ZeenkartLogo({
   size = 'md',
-  variant = 'gradient',
   className = '',
 }: {
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
@@ -36,60 +43,36 @@ export function ZeenkartLogo({
   className?: string;
 }) {
   const sizeMap = {
-    xs: 'h-6 w-6 rounded-lg',
-    sm: 'h-8 w-8 rounded-xl',
-    md: 'h-10 w-10 rounded-xl',
+    xs: 'h-7 w-7 rounded-lg',
+    sm: 'h-9 w-9 rounded-xl',
+    md: 'h-11 w-11 rounded-xl',
     lg: 'h-16 w-16 rounded-2xl',
-    xl: 'h-24 w-24 rounded-3xl',
-  };
-
-  const bgMap = {
-    gradient:
-      'bg-gradient-to-br from-[#230820] via-[#4A0E4E] to-[#9F2089] shadow-md shadow-[#9F2089]/25 border border-white/15',
-    plum: 'bg-[#230820] border border-[#9F2089]/40 shadow-md',
-    white: 'bg-white border border-pink-100 shadow-sm',
+    xl: 'h-28 w-28 sm:h-32 sm:w-32 rounded-3xl',
   };
 
   return (
     <div
-      className={`inline-flex shrink-0 items-center justify-center select-none ${sizeMap[size]} ${bgMap[variant]} ${className}`}
-      aria-label="Zeenkart Z Logo"
+      className={`inline-flex shrink-0 items-center justify-center overflow-hidden bg-[#032219] shadow-md border border-emerald-400/40 select-none ${sizeMap[size]} ${className}`}
+      aria-label="Zeenkart Logo"
     >
-      <svg
-        viewBox="0 0 64 64"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className="h-[68%] w-[68%]"
-      >
-        <defs>
-          <linearGradient id="zeenkartZGrad" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FBBF24" />
-            <stop offset="48%" stopColor="#F472B6" />
-            <stop offset="100%" stopColor="#D946EF" />
-          </linearGradient>
-        </defs>
-        <path
-          d="M15 17H49L21 47H49"
-          stroke="url(#zeenkartZGrad)"
-          strokeWidth="8.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <circle cx="49" cy="17" r="3.5" fill="#FDE047" />
-      </svg>
+      <img
+        src={ZEENKART_LOGO_URL}
+        alt="Zeenkart — Shop Smart • Live Better"
+        className="h-full w-full object-cover scale-[1.12]"
+      />
     </div>
   );
 }
 
 /**
- * Circular Loader with Zeenkart Z monogram inside (matches reference video 0:23 / 0:28 loader).
+ * Circular Loader with official Zeenkart logo inside.
  */
 export function ZeenkartSpinner({ label }: { label?: string }) {
   return (
     <div className="flex flex-col items-center justify-center gap-2 py-6">
-      <div className="relative flex h-12 w-12 items-center justify-center rounded-full bg-white shadow-md border border-pink-100">
-        <div className="absolute inset-0 rounded-full border-2 border-transparent border-t-[#9F2089] border-r-[#F59E0B] animate-spin" />
-        <ZeenkartLogo size="xs" variant="plum" />
+      <div className="relative flex h-12 w-12 items-center justify-center rounded-full bg-white shadow-md border border-emerald-200">
+        <div className="absolute inset-0 rounded-full border-2 border-transparent border-t-[#10B981] border-r-[#9F2089] animate-spin" />
+        <ZeenkartLogo size="xs" />
       </div>
       {label && <span className="text-xs font-medium text-slate-500">{label}</span>}
     </div>
@@ -139,6 +122,14 @@ export function ZeenkartSplashAndModals() {
   const [pinInput, setPinInput] = useState(deliveryLocation.pinCode);
   const [cityInput, setCityInput] = useState(deliveryLocation.city);
   const [checkingPin, setCheckingPin] = useState(false);
+
+  // Multi-method Auth bottom sheet states: 'phone' (Mobile OTP) | 'email' (Email & Password)
+  const [authMethodTab, setAuthMethodTab] = useState<'phone' | 'email'>('phone');
+  const [emailMode, setEmailMode] = useState<'login' | 'signup' | 'forgot'>('login');
+  const [emailName, setEmailName] = useState('');
+  const [emailAddress, setEmailAddress] = useState('');
+  const [emailPassword, setEmailPassword] = useState('');
+  const [showEmailPassword, setShowEmailPassword] = useState(false);
 
   // Mobile OTP bottom sheet states
   const [mobileDigits, setMobileDigits] = useState('');
@@ -257,20 +248,79 @@ export function ZeenkartSplashAndModals() {
     }
   };
 
+  const handleEmailAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    const cleanEmail = emailAddress.trim();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setAuthError('Please enter a valid Email ID.');
+      return;
+    }
+
+    if (emailMode === 'forgot') {
+      setSendingOtp(true);
+      try {
+        await requestPasswordReset(cleanEmail);
+        showToast(`Password reset link sent to ${cleanEmail}`, 'success');
+        setEmailMode('login');
+      } catch (err) {
+        setAuthError(formatAuthError(err));
+      } finally {
+        setSendingOtp(false);
+      }
+      return;
+    }
+
+    if (emailPassword.length < 6) {
+      setAuthError('Password must be at least 6 characters.');
+      return;
+    }
+
+    if (emailMode === 'signup' && emailName.trim().length < 2) {
+      setAuthError('Please enter your full name.');
+      return;
+    }
+
+    setSendingOtp(true);
+    try {
+      if (emailMode === 'login') {
+        await loginWithEmail(cleanEmail, emailPassword);
+        showToast('Logged in with Email & Password!', 'success');
+      } else {
+        await signupWithEmail(emailName.trim(), cleanEmail, emailPassword);
+        showToast('Account created & logged in!', 'success');
+      }
+      setAuthSheetOpen(false);
+      setEmailPassword('');
+    } catch (err) {
+      setAuthError(formatAuthError(err));
+    } finally {
+      setSendingOtp(false);
+    }
+  };
+
   return (
     <>
-      {/* 1. FULL-SCREEN SPLASH SCREEN (Video 0:00 - 0:01) */}
+      {/* 1. FULL-SCREEN SPLASH SCREEN WITH OFFICIAL ZEENKART LOGO */}
       {showSplash && (
         <div
           onClick={() => setShowSplash(false)}
-          className="fixed inset-0 z-[120] flex flex-col items-center justify-center bg-[#230820] text-white transition-opacity duration-500"
+          className="fixed inset-0 z-[120] flex flex-col items-center justify-center bg-[#04140F] text-white transition-opacity duration-500"
         >
-          <div className="flex flex-col items-center gap-4 animate-zk-logo">
-            <ZeenkartLogo size="xl" variant="gradient" />
+          <div className="flex flex-col items-center gap-4 animate-zk-logo px-6">
+            <div className="h-44 w-44 sm:h-52 sm:w-52 overflow-hidden rounded-[2rem] bg-black shadow-2xl shadow-emerald-500/25 border-2 border-emerald-400/50">
+              <img
+                src={ZEENKART_LOGO_URL}
+                alt="Zeenkart — Shop Smart • Live Better"
+                className="h-full w-full object-cover scale-[1.08]"
+              />
+            </div>
             <div className="text-center">
-              <h1 className="text-3xl font-extrabold tracking-tight text-white">zeenkart</h1>
-              <p className="mt-1 text-xs font-medium tracking-widest uppercase text-pink-200/80">
-                Smart Shopping for Bharat
+              <h1 className="text-3xl font-extrabold tracking-tight text-white">
+                Zeen<span className="text-[#4ADE80]">kart</span>
+              </h1>
+              <p className="mt-1 text-xs font-semibold tracking-widest uppercase text-emerald-300/90">
+                Shop Smart • Live Better
               </p>
             </div>
           </div>
@@ -651,10 +701,10 @@ export function ZeenkartSplashAndModals() {
         </div>
       )}
 
-      {/* 6. MOBILE NUMBER LOGIN & OTP BOTTOM SHEET (Video 0:24 & 0:59 - 1:04) */}
+      {/* 6. MULTI-OPTION LOGIN & SIGNUP BOTTOM SHEET (Mobile OTP + Email & Password + Google) */}
       {authSheetOpen && !user && (
         <div className="fixed inset-0 z-[118] flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4">
-          <div className="relative w-full max-w-md rounded-t-3xl sm:rounded-2xl bg-white p-5 pb-7 shadow-2xl">
+          <div className="relative w-full max-w-md rounded-t-3xl sm:rounded-2xl bg-white p-5 pb-7 shadow-2xl max-h-[92vh] overflow-y-auto">
             <div id="zeenkart-sheet-recaptcha" />
 
             <button
@@ -669,21 +719,59 @@ export function ZeenkartSplashAndModals() {
               <X className="h-5 w-5" />
             </button>
 
-            {otpStep === 'phone' && (
+            {/* Brand Header */}
+            <div className="flex items-center gap-2.5 pr-8">
+              <ZeenkartLogo size="sm" />
               <div>
-                <div className="flex items-center gap-2.5">
-                  <ZeenkartLogo size="sm" />
-                  <div>
-                    <h3 className="text-base font-bold text-slate-900">
-                      Sign up to unlock great deals
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Track orders, save wishlist & get extra UPI discounts
-                    </p>
-                  </div>
-                </div>
+                <h3 className="text-base font-bold text-slate-900">
+                  Sign in or Create Zeenkart Account
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Login with Mobile OTP, Email & Password, or Google
+                </p>
+              </div>
+            </div>
 
-                <div className="mt-5">
+            {/* Method Selector Tabs: Mobile OTP vs Email & Password */}
+            {otpStep === 'phone' && (
+              <div className="mt-4 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1 border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMethodTab('phone');
+                    setAuthError('');
+                  }}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg py-2 px-3 text-xs font-bold transition-all ${
+                    authMethodTab === 'phone'
+                      ? 'bg-[#9F2089] text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Phone className="h-3.5 w-3.5" />
+                  Mobile OTP
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMethodTab('email');
+                    setAuthError('');
+                  }}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg py-2 px-3 text-xs font-bold transition-all ${
+                    authMethodTab === 'email'
+                      ? 'bg-[#9F2089] text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  Email & Password
+                </button>
+              </div>
+            )}
+
+            {/* TAB 1: MOBILE NUMBER (+91) OTP */}
+            {authMethodTab === 'phone' && otpStep === 'phone' && (
+              <div>
+                <div className="mt-4">
                   <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     Country & Phone Number
                   </label>
@@ -702,7 +790,7 @@ export function ZeenkartSplashAndModals() {
                       onChange={(e) =>
                         setMobileDigits(e.target.value.replace(/\D/g, '').slice(0, 10))
                       }
-                      placeholder="Phone Number"
+                      placeholder="Enter 10-digit Mobile Number"
                       className="w-full text-base font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none"
                     />
                   </div>
@@ -749,9 +837,168 @@ export function ZeenkartSplashAndModals() {
                   onClick={() => handleSendOtp()}
                   className="mt-5 w-full rounded-xl bg-[#9F2089] py-3.5 text-sm font-bold text-white shadow-md hover:bg-[#7A1668] disabled:opacity-60"
                 >
-                  {sendingOtp ? 'Sending OTP...' : 'Continue'}
+                  {sendingOtp ? 'Sending OTP...' : 'Continue with Mobile OTP'}
+                </button>
+              </div>
+            )}
+
+            {/* TAB 2: EMAIL ID & PASSWORD (LOGIN / CREATE ACCOUNT / FORGOT PASSWORD) */}
+            {authMethodTab === 'email' && otpStep === 'phone' && (
+              <form onSubmit={handleEmailAuthSubmit} className="mt-4 space-y-3.5">
+                {/* Sub-mode pills: Login vs New Account */}
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEmailMode('login');
+                        setAuthError('');
+                      }}
+                      className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${
+                        emailMode === 'login'
+                          ? 'bg-[#FDF2F8] text-[#9F2089] border border-[#9F2089]/30'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      Login with Email
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEmailMode('signup');
+                        setAuthError('');
+                      }}
+                      className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${
+                        emailMode === 'signup'
+                          ? 'bg-[#FDF2F8] text-[#9F2089] border border-[#9F2089]/30'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      New User? Register
+                    </button>
+                  </div>
+
+                  {emailMode !== 'forgot' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEmailMode('forgot');
+                        setAuthError('');
+                      }}
+                      className="text-[11px] font-semibold text-[#9F2089] hover:underline"
+                    >
+                      Forgot Password?
+                    </button>
+                  )}
+                </div>
+
+                {emailMode === 'signup' && (
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                      Full Name
+                    </label>
+                    <div className="relative">
+                      <User className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        required
+                        value={emailName}
+                        onChange={(e) => setEmailName(e.target.value)}
+                        placeholder="Enter your full name"
+                        className="w-full rounded-xl border border-slate-300 bg-slate-50 pl-9 pr-3 py-2.5 text-sm text-slate-900 focus:border-[#9F2089] focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                    Email ID
+                  </label>
+                  <div className="relative">
+                    <Mail className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="email"
+                      required
+                      value={emailAddress}
+                      onChange={(e) => setEmailAddress(e.target.value)}
+                      placeholder="you@example.com"
+                      className="w-full rounded-xl border border-slate-300 bg-slate-50 pl-9 pr-3 py-2.5 text-sm text-slate-900 focus:border-[#9F2089] focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {emailMode !== 'forgot' && (
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                      Password
+                    </label>
+                    <div className="relative">
+                      <Lock className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type={showEmailPassword ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        value={emailPassword}
+                        onChange={(e) => setEmailPassword(e.target.value)}
+                        placeholder={
+                          emailMode === 'signup'
+                            ? 'Create password (min 6 chars)'
+                            : 'Enter your password'
+                        }
+                        className="w-full rounded-xl border border-slate-300 bg-slate-50 pl-9 pr-10 py-2.5 text-sm text-slate-900 focus:border-[#9F2089] focus:bg-white focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowEmailPassword((v) => !v)}
+                        aria-label="Toggle password visibility"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                      >
+                        {showEmailPassword ? (
+                          <EyeOff className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {authError && (
+                  <div className="rounded-xl bg-rose-50 border border-rose-200 p-2.5 text-xs text-rose-700">
+                    {authError}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={sendingOtp}
+                  className="w-full rounded-xl bg-[#9F2089] py-3.5 text-sm font-bold text-white shadow-md hover:bg-[#7A1668] disabled:opacity-60"
+                >
+                  {sendingOtp
+                    ? 'Please wait...'
+                    : emailMode === 'login'
+                      ? 'Login with Email & Password'
+                      : emailMode === 'signup'
+                        ? 'Create Account with Email'
+                        : 'Send Password Reset Link'}
                 </button>
 
+                {emailMode === 'forgot' && (
+                  <button
+                    type="button"
+                    onClick={() => setEmailMode('login')}
+                    className="w-full text-center text-xs font-bold text-[#9F2089] hover:underline"
+                  >
+                    ← Back to Email Login
+                  </button>
+                )}
+              </form>
+            )}
+
+            {/* Common Google Sign-In & Terms Footer when not in OTP verification step */}
+            {otpStep === 'phone' && (
+              <div>
                 <div className="my-4 flex items-center gap-3">
                   <div className="h-px flex-1 bg-slate-200" />
                   <span className="text-[11px] font-medium text-slate-400">OR INSTANT LOGIN</span>
@@ -789,7 +1036,7 @@ export function ZeenkartSplashAndModals() {
 
             {/* Video 1:02 - 1:04 6-box OTP entry state */}
             {otpStep === 'otp' && (
-              <div>
+              <div className="mt-4">
                 <div className="flex items-center justify-between pr-8">
                   <h3 className="text-base font-bold text-slate-900">
                     Enter OTP sent to {mobileDigits}

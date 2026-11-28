@@ -917,7 +917,7 @@ export function AccountPage() {
                 <p className="text-xs text-slate-500 truncate">
                   {user
                     ? user.phoneNumber || user.email || 'Tap to edit profile information'
-                    : 'Tap to edit profile or sign in with Mobile OTP'}
+                    : 'Login with Mobile OTP, Email & Password, or Google'}
                 </p>
               </div>
               <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />
@@ -929,7 +929,7 @@ export function AccountPage() {
                 onClick={() => setAuthSheetOpen(true)}
                 className="shrink-0 rounded-xl bg-[#9F2089] px-3.5 py-2 text-xs font-bold text-white"
               >
-                Sign Up
+                Login / Sign Up
               </button>
             )}
           </div>

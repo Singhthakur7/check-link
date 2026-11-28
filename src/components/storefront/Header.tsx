@@ -764,7 +764,7 @@ export function Header() {
                     }}
                     className="mt-2 w-full rounded-lg bg-[#9F2089] py-2 text-xs font-bold text-white"
                   >
-                    Sign Up / Login with Mobile OTP
+                    Login / Sign Up (Mobile, Email & Google)
                   </button>
                 )}
               </div>

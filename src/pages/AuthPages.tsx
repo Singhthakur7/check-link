@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   Smartphone,
 } from 'lucide-react';
+import { ZeenkartLogo } from '../components/storefront/ZeenkartSplashAndOnboarding';
 import { useStore } from '../context/StoreContext';
 import { useToast } from '../context/ToastContext';
 import { useDocumentSeo } from '../hooks/useDocumentTitle';
@@ -160,9 +161,7 @@ export function LoginPage() {
     <div className="max-w-md mx-auto px-4 py-10 sm:py-16">
       <div className="border border-[#E5E7EB] rounded-2xl bg-white p-6 sm:p-8 shadow-sm">
         <div className="flex items-center gap-2.5 mb-2">
-          <span className="w-8 h-8 rounded-lg bg-[#0F766E] text-[#FFFDF7] font-bold flex items-center justify-center text-sm">
-            Z
-          </span>
+          <ZeenkartLogo size="sm" />
           <span className="text-sm font-bold text-[#0F766E] tracking-tight">Zeenkart Account</span>
         </div>
         <h1 className="text-2xl font-bold text-[#1F2937] tracking-tight">Sign In</h1>
@@ -512,9 +511,7 @@ export function SignupPage() {
     <div className="max-w-md mx-auto px-4 py-10 sm:py-16">
       <div className="border border-[#E5E7EB] rounded-2xl bg-white p-6 sm:p-8 shadow-sm">
         <div className="flex items-center gap-2.5 mb-2">
-          <span className="w-8 h-8 rounded-lg bg-[#0F766E] text-[#FFFDF7] font-bold flex items-center justify-center text-sm">
-            Z
-          </span>
+          <ZeenkartLogo size="sm" />
           <span className="text-sm font-bold text-[#0F766E] tracking-tight">Join Zeenkart</span>
         </div>
         <h1 className="text-2xl font-bold text-[#1F2937] tracking-tight">Create Account</h1>

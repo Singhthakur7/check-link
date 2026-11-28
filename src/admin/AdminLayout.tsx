@@ -19,6 +19,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { ZeenkartLogo } from '../components/storefront/ZeenkartSplashAndOnboarding';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { logoutUser } from '../services/authService';
@@ -164,9 +165,7 @@ export function AdminLayout() {
     <div className="flex flex-col h-full bg-[#115E59] text-[#D1FAE5]">
       <div className="h-16 px-5 flex items-center justify-between border-b border-white/15">
         <Link to="/admin" className="flex items-center gap-2.5 text-base font-bold text-white tracking-tight truncate">
-          <span className="w-7 h-7 rounded-lg bg-[#FFFDF7] text-[#115E59] font-extrabold flex items-center justify-center text-sm shrink-0">
-            Z
-          </span>
+          <ZeenkartLogo size="xs" />
           <span className="truncate">Zeenkart Admin</span>
         </Link>
         <button
