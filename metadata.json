@@ -1,0 +1,6 @@
+{
+  "name": "Krona Audio & Tech — Premium Electronics & Creator Gadgets Store",
+  "description": "Shop studio-grade wireless microphones, ANC earbuds, AMOLED smartwatches, Bluetooth speakers, and GaN chargers with Pan-India COD delivery and real-time order tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

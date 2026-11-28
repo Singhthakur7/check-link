@@ -1,0 +1,89 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "products": {
+      ".indexOn": ["slug", "categoryId", "brand", "status", "featured", "bestseller"],
+      "$productId": {
+        ".read": "data.child('status').val() === 'published' || (auth != null && root.child('adminRoles').child(auth.uid).exists())",
+        ".write": "auth != null && auth.token.email_verified === true && root.child('adminRoles').child(auth.uid).exists()",
+        ".validate": "newData.hasChildren(['id', 'name', 'slug', 'sku', 'price', 'salePrice', 'stock', 'status']) && newData.child('salePrice').val() <= newData.child('price').val() && newData.child('stock').val() >= 0"
+      }
+    },
+    "categories": {
+      ".indexOn": ["order", "slug"],
+      ".read": true,
+      ".write": "auth != null && auth.token.email_verified === true && root.child('adminRoles').child(auth.uid).exists()"
+    },
+    "brands": {
+      ".read": true,
+      ".write": "auth != null && auth.token.email_verified === true && root.child('adminRoles').child(auth.uid).exists()"
+    },
+    "orders": {
+      ".indexOn": ["userId", "status", "createdAt"],
+      ".read": "auth != null && root.child('adminRoles').child(auth.uid).exists()",
+      "$orderId": {
+        ".read": "auth != null && (data.child('userId').val() === auth.uid || root.child('adminRoles').child(auth.uid).exists())",
+        ".write": "auth != null && ((!data.exists() && newData.child('userId').val() === auth.uid && newData.child('status').val() === 'placed' && newData.child('paymentStatus').val() === 'pending') || root.child('adminRoles').child(auth.uid).exists())",
+        ".validate": "newData.hasChildren(['id', 'orderNumber', 'userId', 'items', 'subtotal', 'total', 'paymentMethod', 'paymentStatus', 'status']) && newData.child('total').val() >= 0"
+      }
+    },
+    "userProfiles": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('adminRoles').child(auth.uid).exists())",
+        ".write": "auth != null && (auth.uid === $uid || root.child('adminRoles').child(auth.uid).exists())",
+        ".validate": "!newData.hasChild('role') && !newData.hasChild('isAdmin')"
+      }
+    },
+    "cart": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "wishlists": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "reviews": {
+      ".indexOn": ["productId", "status"],
+      "$reviewId": {
+        ".read": "data.child('status').val() === 'approved' || (auth != null && (data.child('userId').val() === auth.uid || root.child('adminRoles').child(auth.uid).exists()))",
+        ".write": "auth != null && ((!data.exists() && newData.child('userId').val() === auth.uid && newData.child('status').val() === 'pending') || root.child('adminRoles').child(auth.uid).exists())"
+      }
+    },
+    "coupons": {
+      ".indexOn": ["code", "active"],
+      ".read": "auth != null",
+      ".write": "auth != null && auth.token.email_verified === true && root.child('adminRoles').child(auth.uid).exists()"
+    },
+    "banners": {
+      ".read": true,
+      ".write": "auth != null && auth.token.email_verified === true && root.child('adminRoles').child(auth.uid).exists()"
+    },
+    "homepageSections": {
+      ".read": true,
+      ".write": "auth != null && auth.token.email_verified === true && root.child('adminRoles').child(auth.uid).exists()"
+    },
+    "storeSettings": {
+      ".read": true,
+      ".write": "auth != null && auth.token.email_verified === true && root.child('adminRoles').child(auth.uid).exists()"
+    },
+    "adminRoles": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('adminRoles').child(auth.uid).exists())",
+        ".write": "auth != null && auth.token.email_verified === true && root.child('adminRoles').child(auth.uid).exists()"
+      }
+    },
+    "inventoryLogs": {
+      ".read": "auth != null && root.child('adminRoles').child(auth.uid).exists()",
+      ".write": "auth != null && root.child('adminRoles').child(auth.uid).exists()"
+    },
+    "orderStatusLogs": {
+      ".read": "auth != null && root.child('adminRoles').child(auth.uid).exists()",
+      ".write": "auth != null && root.child('adminRoles').child(auth.uid).exists()"
+    }
+  }
+}
