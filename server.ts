@@ -9,7 +9,7 @@ dotenv.config();
 
 const PORT = 3000;
 const ROOT_DIR = process.cwd();
-const BOOTSTRAPPED_ADMIN_EMAIL = 'shriyanshsingh7581@gmail.com';
+const BOOTSTRAPPED_ADMIN_EMAIL = 'zeenkart5@gmail.com';
 
 interface FirebaseWebConfig {
   apiKey?: string;

@@ -62,7 +62,7 @@ export function AdminLoginPage() {
       ? (location.state as { from: string }).from
       : '/admin';
 
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(BOOTSTRAPPED_ADMIN_EMAIL);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
