@@ -163,7 +163,7 @@ service cloud.firestore {
         && (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 1000))
         && (!('trackingNumber' in data) || (data.trackingNumber is string && data.trackingNumber.size() <= 100))
         && (!('shippingProvider' in data) || (data.shippingProvider is string && data.shippingProvider.size() <= 80))
-        && (!('statusHistory' in data) || (data.statusHistory is list && data.statusHistory.size() <= 30))
+        && (!('statusHistory' in data) || (data.statusHistory is list && data.statusHistory.size() <= 50))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -415,7 +415,7 @@ service cloud.firestore {
         && incoming().id == orderId
         && incoming().userId == request.auth.uid
         && incoming().status == 'placed'
-        && incoming().paymentStatus == 'pending'
+        && incoming().paymentStatus in ['pending', 'paid']
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(orderId)

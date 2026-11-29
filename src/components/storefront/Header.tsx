@@ -453,10 +453,10 @@ export function Header() {
           {isAdmin && (
             <Link
               to="/admin"
-              className="hidden xl:inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#9F2089] bg-[#FDF2F8] border border-pink-200 rounded-lg hover:bg-[#FCE7F3]"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-white bg-[#0F766E] border border-[#0F766E] rounded-lg hover:bg-[#115E59] shadow-2xs"
             >
               <Shield className="w-3.5 h-3.5" />
-              Admin
+              <span>Admin</span>
             </Link>
           )}
 
@@ -846,16 +846,14 @@ export function Header() {
                 >
                   Replay Splash & Onboarding Flow
                 </button>
-                {isAdmin && (
-                  <Link
-                    to="/admin"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-2 px-3 py-2.5 text-sm font-bold text-[#9F2089] bg-[#FDF2F8] rounded-lg mt-2"
-                  >
-                    <Shield className="w-4 h-4" />
-                    Supplier / Admin Hub
-                  </Link>
-                )}
+                <Link
+                  to="/admin"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-2 px-3 py-2.5 text-sm font-bold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-lg mt-2"
+                >
+                  <Shield className="w-4 h-4" />
+                  {isAdmin ? 'Open Admin Panel' : 'Admin & Supplier Hub Login'}
+                </Link>
               </div>
 
               <div className="space-y-1 pt-3 border-t border-slate-100">

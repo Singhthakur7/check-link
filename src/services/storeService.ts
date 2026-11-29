@@ -66,7 +66,10 @@ export function subscribePublishedProducts(
   );
 }
 
-export function subscribeAllProductsAdmin(onData: (products: Product[]) => void): Unsubscribe {
+export function subscribeAllProductsAdmin(
+  onData: (products: Product[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
   return onSnapshot(
     collection(db, 'products'),
     (snap) => {
@@ -75,13 +78,17 @@ export function subscribeAllProductsAdmin(onData: (products: Product[]) => void)
         .sort((a, b) => toJsDate(b.updatedAt).getTime() - toJsDate(a.updatedAt).getTime());
       onData(items);
     },
-    (error) => handleFirestoreError(error, OperationType.LIST, 'products')
+    (error) => {
+      if (onError) onError(error);
+      else handleFirestoreError(error, OperationType.LIST, 'products');
+    }
   );
 }
 
 export function subscribeCategories(
   includeHidden: boolean,
-  onData: (categories: Category[]) => void
+  onData: (categories: Category[]) => void,
+  onError?: (err: Error) => void
 ): Unsubscribe {
   const q = includeHidden
     ? collection(db, 'categories')
@@ -94,13 +101,17 @@ export function subscribeCategories(
         .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
       onData(items);
     },
-    (error) => handleFirestoreError(error, OperationType.LIST, 'categories')
+    (error) => {
+      if (onError) onError(error);
+      else handleFirestoreError(error, OperationType.LIST, 'categories');
+    }
   );
 }
 
 export function subscribeBrands(
   includeHidden: boolean,
-  onData: (brands: Brand[]) => void
+  onData: (brands: Brand[]) => void,
+  onError?: (err: Error) => void
 ): Unsubscribe {
   const q = includeHidden
     ? collection(db, 'brands')
@@ -113,13 +124,17 @@ export function subscribeBrands(
         .sort((a, b) => a.name.localeCompare(b.name));
       onData(items);
     },
-    (error) => handleFirestoreError(error, OperationType.LIST, 'brands')
+    (error) => {
+      if (onError) onError(error);
+      else handleFirestoreError(error, OperationType.LIST, 'brands');
+    }
   );
 }
 
 export function subscribeBanners(
   includeInactive: boolean,
-  onData: (banners: Banner[]) => void
+  onData: (banners: Banner[]) => void,
+  onError?: (err: Error) => void
 ): Unsubscribe {
   const q = includeInactive
     ? collection(db, 'banners')
@@ -132,11 +147,17 @@ export function subscribeBanners(
         .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
       onData(items);
     },
-    (error) => handleFirestoreError(error, OperationType.LIST, 'banners')
+    (error) => {
+      if (onError) onError(error);
+      else handleFirestoreError(error, OperationType.LIST, 'banners');
+    }
   );
 }
 
-export function subscribeHomepageSections(onData: (sections: HomepageSection[]) => void): Unsubscribe {
+export function subscribeHomepageSections(
+  onData: (sections: HomepageSection[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
   return onSnapshot(
     collection(db, 'homepageSections'),
     (snap) => {
@@ -145,23 +166,33 @@ export function subscribeHomepageSections(onData: (sections: HomepageSection[]) 
         .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
       onData(items);
     },
-    (error) => handleFirestoreError(error, OperationType.LIST, 'homepageSections')
+    (error) => {
+      if (onError) onError(error);
+      else handleFirestoreError(error, OperationType.LIST, 'homepageSections');
+    }
   );
 }
 
-export function subscribeStoreSettings(onData: (settings: StoreSettings | null) => void): Unsubscribe {
+export function subscribeStoreSettings(
+  onData: (settings: StoreSettings | null) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
   return onSnapshot(
     doc(db, 'storeSettings', 'general'),
     (snap) => {
       onData(snap.exists() ? (snap.data() as StoreSettings) : null);
     },
-    (error) => handleFirestoreError(error, OperationType.GET, 'storeSettings/general')
+    (error) => {
+      if (onError) onError(error);
+      else handleFirestoreError(error, OperationType.GET, 'storeSettings/general');
+    }
   );
 }
 
 export function subscribeCustomerOrders(
   userId: string,
-  onData: (orders: Order[]) => void
+  onData: (orders: Order[]) => void,
+  onError?: (err: Error) => void
 ): Unsubscribe {
   const q = query(collection(db, 'orders'), where('userId', '==', userId));
   return onSnapshot(
@@ -172,11 +203,17 @@ export function subscribeCustomerOrders(
         .sort((a, b) => toJsDate(b.createdAt).getTime() - toJsDate(a.createdAt).getTime());
       onData(items);
     },
-    (error) => handleFirestoreError(error, OperationType.LIST, 'orders')
+    (error) => {
+      if (onError) onError(error);
+      else handleFirestoreError(error, OperationType.LIST, 'orders');
+    }
   );
 }
 
-export function subscribeAllOrdersAdmin(onData: (orders: Order[]) => void): Unsubscribe {
+export function subscribeAllOrdersAdmin(
+  onData: (orders: Order[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
   return onSnapshot(
     collection(db, 'orders'),
     (snap) => {
@@ -185,11 +222,17 @@ export function subscribeAllOrdersAdmin(onData: (orders: Order[]) => void): Unsu
         .sort((a, b) => toJsDate(b.createdAt).getTime() - toJsDate(a.createdAt).getTime());
       onData(items);
     },
-    (error) => handleFirestoreError(error, OperationType.LIST, 'orders')
+    (error) => {
+      if (onError) onError(error);
+      else handleFirestoreError(error, OperationType.LIST, 'orders');
+    }
   );
 }
 
-export function subscribeAllCustomersAdmin(onData: (users: UserProfile[]) => void): Unsubscribe {
+export function subscribeAllCustomersAdmin(
+  onData: (users: UserProfile[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
   return onSnapshot(
     collection(db, 'users'),
     (snap) => {
@@ -198,13 +241,17 @@ export function subscribeAllCustomersAdmin(onData: (users: UserProfile[]) => voi
         .sort((a, b) => toJsDate(b.createdAt).getTime() - toJsDate(a.createdAt).getTime());
       onData(items);
     },
-    (error) => handleFirestoreError(error, OperationType.LIST, 'users')
+    (error) => {
+      if (onError) onError(error);
+      else handleFirestoreError(error, OperationType.LIST, 'users');
+    }
   );
 }
 
 export function subscribeCoupons(
   includeInactive: boolean,
-  onData: (coupons: Coupon[]) => void
+  onData: (coupons: Coupon[]) => void,
+  onError?: (err: Error) => void
 ): Unsubscribe {
   const q = includeInactive
     ? collection(db, 'coupons')
@@ -217,13 +264,17 @@ export function subscribeCoupons(
         .sort((a, b) => a.code.localeCompare(b.code));
       onData(items);
     },
-    (error) => handleFirestoreError(error, OperationType.LIST, 'coupons')
+    (error) => {
+      if (onError) onError(error);
+      else handleFirestoreError(error, OperationType.LIST, 'coupons');
+    }
   );
 }
 
 export function subscribeApprovedReviews(
   productId: string,
-  onData: (reviews: Review[]) => void
+  onData: (reviews: Review[]) => void,
+  onError?: (err: Error) => void
 ): Unsubscribe {
   const q = query(
     collection(db, 'reviews'),
@@ -238,11 +289,17 @@ export function subscribeApprovedReviews(
         .sort((a, b) => toJsDate(b.createdAt).getTime() - toJsDate(a.createdAt).getTime());
       onData(items);
     },
-    (error) => handleFirestoreError(error, OperationType.LIST, 'reviews')
+    (error) => {
+      if (onError) onError(error);
+      else handleFirestoreError(error, OperationType.LIST, 'reviews');
+    }
   );
 }
 
-export function subscribeAllReviewsAdmin(onData: (reviews: Review[]) => void): Unsubscribe {
+export function subscribeAllReviewsAdmin(
+  onData: (reviews: Review[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
   return onSnapshot(
     collection(db, 'reviews'),
     (snap) => {
@@ -251,7 +308,10 @@ export function subscribeAllReviewsAdmin(onData: (reviews: Review[]) => void): U
         .sort((a, b) => toJsDate(b.createdAt).getTime() - toJsDate(a.createdAt).getTime());
       onData(items);
     },
-    (error) => handleFirestoreError(error, OperationType.LIST, 'reviews')
+    (error) => {
+      if (onError) onError(error);
+      else handleFirestoreError(error, OperationType.LIST, 'reviews');
+    }
   );
 }
 
@@ -643,35 +703,72 @@ export async function updateOrderAdmin(
   }
 ): Promise<void> {
   const ref = doc(db, 'orders', order.id);
+  const nextStatus = updates.status || order.status;
+  const cleanTracking =
+    updates.trackingNumber !== undefined
+      ? updates.trackingNumber.trim().slice(0, 100)
+      : (order.trackingNumber || '');
+  const cleanProvider =
+    updates.shippingProvider !== undefined
+      ? updates.shippingProvider.trim().slice(0, 80)
+      : (order.shippingProvider || '');
+  const cleanNote = (updates.statusNote || '').trim().slice(0, 300);
+
+  const statusChanged = Boolean(updates.status && updates.status !== order.status);
+  const trackingChanged =
+    (updates.trackingNumber !== undefined && cleanTracking !== (order.trackingNumber || '')) ||
+    (updates.shippingProvider !== undefined && cleanProvider !== (order.shippingProvider || ''));
+
   const nextHistory = [...(order.statusHistory || [])];
-  if (updates.status && updates.status !== order.status) {
+  let historyNote = cleanNote;
+
+  if (statusChanged || trackingChanged || cleanNote) {
+    if (!historyNote) {
+      const statusText = nextStatus.replace(/_/g, ' ');
+      const courierBits = [
+        cleanProvider ? `via ${cleanProvider}` : '',
+        cleanTracking ? `Tracking ID: ${cleanTracking}` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      historyNote = courierBits
+        ? `Status: ${statusText} (${courierBits})`
+        : `Status updated to ${statusText}`;
+    } else if (cleanTracking && !historyNote.includes(cleanTracking)) {
+      const courierPrefix = cleanProvider ? `${cleanProvider} · ` : '';
+      historyNote = `${historyNote} (${courierPrefix}Tracking ID: ${cleanTracking})`;
+    }
+
     nextHistory.push({
-      status: updates.status,
+      status: nextStatus,
       timestamp: new Date().toISOString(),
-      note: updates.statusNote || `Status updated to ${updates.status.replace(/_/g, ' ')}`,
+      note: historyNote.slice(0, 380),
     });
   }
 
+  // Keep within Firestore rules cap (max 50 entries)
+  const boundedHistory = nextHistory.slice(-50);
+
   const payload: Record<string, unknown> = {
     updatedAt: serverTimestamp(),
-    statusHistory: nextHistory,
+    statusHistory: boundedHistory,
   };
   if (updates.status !== undefined) payload.status = updates.status;
   if (updates.paymentStatus !== undefined) payload.paymentStatus = updates.paymentStatus;
-  if (updates.trackingNumber !== undefined) payload.trackingNumber = updates.trackingNumber.trim().slice(0, 100);
-  if (updates.shippingProvider !== undefined) payload.shippingProvider = updates.shippingProvider.trim().slice(0, 80);
+  if (updates.trackingNumber !== undefined) payload.trackingNumber = cleanTracking;
+  if (updates.shippingProvider !== undefined) payload.shippingProvider = cleanProvider;
   if (updates.adminNotes !== undefined) payload.adminNotes = updates.adminNotes.trim().slice(0, 1000);
 
   try {
     await updateDoc(ref, payload);
-    if (updates.status && auth.currentUser) {
+    if ((statusChanged || trackingChanged || cleanNote) && auth.currentUser) {
       const logId = generateId('olog');
       await setDoc(doc(db, 'orderStatusLogs', logId), {
         id: logId,
         orderId: order.id,
         userId: order.userId,
-        status: updates.status,
-        note: updates.statusNote || 'Updated by store admin',
+        status: nextStatus,
+        note: (historyNote || 'Updated by store admin').slice(0, 400),
         actorUid: auth.currentUser.uid,
         createdAt: serverTimestamp(),
       });

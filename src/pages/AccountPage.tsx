@@ -885,19 +885,10 @@ export function AccountPage() {
 
           <button
             type="button"
-            onClick={() => {
-              if (isAdmin) {
-                navigate('/admin');
-              } else {
-                showToast(
-                  'Supplier Hub ready! Sign in with an Admin account to manage catalog & orders.',
-                  'info'
-                );
-              }
-            }}
+            onClick={() => navigate('/admin')}
             className="shrink-0 rounded-lg bg-[#9F2089] px-4 py-2 text-xs font-bold text-white shadow-2xs hover:bg-[#7A1668]"
           >
-            Proceed
+            {isAdmin ? 'Open Admin' : 'Admin Login'}
           </button>
         </div>
 

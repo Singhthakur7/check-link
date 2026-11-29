@@ -111,6 +111,30 @@ export function toJsDate(value: any): Date {
   return Number.isNaN(parsed.getTime()) ? new Date(0) : parsed;
 }
 
+export const COURIER_PARTNERS = [
+  { name: 'Ekart Logistics', code: 'ekart', trackingBase: 'https://ekartlogistics.com/track/' },
+  { name: 'Ecom Express', code: 'ecom', trackingBase: 'https://ecomexpress.in/tracking/?awb_field=' },
+  { name: 'Delhivery', code: 'delhivery', trackingBase: 'https://www.delhivery.com/track-v2/package/' },
+  { name: 'Blue Dart', code: 'bluedart', trackingBase: 'https://www.bluedart.com/tracking?trackFor=0&trackNo=' },
+  { name: 'Xpressbees', code: 'xpressbees', trackingBase: 'https://www.xpressbees.com/shipment/tracking?awbNo=' },
+  { name: 'DTDC', code: 'dtdc', trackingBase: 'https://www.dtdc.in/tracking.asp?strCnno=' },
+  { name: 'Shadowfax', code: 'shadowfax', trackingBase: 'https://tracker.shadowfax.in/#/track/' },
+  { name: 'India Post', code: 'indiapost', trackingBase: 'https://www.indiapost.gov.in/_layouts/15/dop.portal.tracking/trackconsignment.aspx' },
+  { name: 'Zeenkart Express', code: 'zeenkart', trackingBase: '' },
+] as const;
+
+export function getCourierTrackingUrl(provider?: string, trackingNumber?: string): string | null {
+  const awb = (trackingNumber || '').trim();
+  const p = (provider || '').trim().toLowerCase();
+  if (!awb || !p) return null;
+  const matched = COURIER_PARTNERS.find(
+    (c) => p.includes(c.code) || p.includes(c.name.toLowerCase())
+  );
+  if (!matched || !matched.trackingBase) return null;
+  if (matched.code === 'indiapost') return matched.trackingBase;
+  return `${matched.trackingBase}${encodeURIComponent(awb)}`;
+}
+
 export function exportOrdersToCsv(orders: Order[]): void {
   const headers = [
     'Order Number',
@@ -128,6 +152,7 @@ export function exportOrdersToCsv(orders: Order[]): void {
     'Payment Method',
     'Payment Status',
     'Order Status',
+    'Courier Partner',
     'Tracking Number',
   ];
 
@@ -152,9 +177,10 @@ export function exportOrdersToCsv(orders: Order[]): void {
     o.discount,
     o.shippingCharge,
     o.total,
-    o.paymentMethod.toUpperCase(),
+    o.paymentMethod === 'cod' ? 'COD' : 'ONLINE PREPAID',
     o.paymentStatus,
     o.status,
+    o.shippingProvider || '',
     o.trackingNumber || '',
   ]);
 

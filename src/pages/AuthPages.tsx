@@ -57,7 +57,8 @@ export function LoginPage() {
   const [searchParams] = useSearchParams();
   const redirect = searchParams.get('redirect') || '/account';
 
-  const [authTab, setAuthTab] = useState<AuthMethodTab>('phone');
+  const isAdminRedirect = redirect.startsWith('/admin');
+  const [authTab, setAuthTab] = useState<AuthMethodTab>(isAdminRedirect ? 'email' : 'phone');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -164,10 +165,21 @@ export function LoginPage() {
           <ZeenkartLogo size="sm" />
           <span className="text-sm font-bold text-[#0F766E] tracking-tight">Zeenkart Account</span>
         </div>
-        <h1 className="text-2xl font-bold text-[#1F2937] tracking-tight">Sign In</h1>
+        <h1 className="text-2xl font-bold text-[#1F2937] tracking-tight">
+          {isAdminRedirect ? 'Admin Panel Sign In' : 'Sign In'}
+        </h1>
         <p className="text-xs sm:text-sm text-[#64748B] mt-1">
-          Access your orders, wishlist, saved addresses, and exclusive deals.
+          {isAdminRedirect
+            ? 'Sign in with your verified Zeenkart Admin Google or Email account to manage orders, tracking, and store settings.'
+            : 'Access your orders, wishlist, saved addresses, and exclusive deals.'}
         </p>
+
+        {isAdminRedirect && (
+          <div className="mt-4 p-3 rounded-xl bg-[#F0FDF9] border border-[#D1FAE5] text-xs text-[#115E59] leading-relaxed">
+            <strong>Tip:</strong> For fastest access to the Admin Panel, click{' '}
+            <strong>Continue with Google</strong> below using your admin email.
+          </div>
+        )}
 
         {error && (
           <div className="mt-5 p-3.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] flex items-start gap-2.5 text-xs text-[#991B1B] leading-relaxed">

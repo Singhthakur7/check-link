@@ -3,12 +3,15 @@ import { Link } from 'react-router-dom';
 import {
   Camera,
   ChevronRight,
+  Copy,
   Download,
+  ExternalLink,
   FileText,
   Package,
   Search,
   SlidersHorizontal,
   Star,
+  Truck,
   X,
 } from 'lucide-react';
 import {
@@ -26,8 +29,8 @@ import {
   submitProductReview,
   subscribeCustomerOrders,
 } from '../services/storeService';
-import type { Order, OrderStatus } from '../types';
-import { formatCurrency, formatDateTime } from '../utils/format';
+import type { Order } from '../types';
+import { formatCurrency, formatDateTime, getCourierTrackingUrl } from '../utils/format';
 
 type OrderFilterType = 'all' | 'delivered' | 'cancelled' | 'placed' | 'shipped' | 'returned';
 
@@ -76,10 +79,16 @@ export function OrdersPage() {
       return;
     }
     setLoading(true);
-    const unsub = subscribeCustomerOrders(user.uid, (list) => {
-      setOrders(list);
-      setLoading(false);
-    });
+    const unsub = subscribeCustomerOrders(
+      user.uid,
+      (list) => {
+        setOrders(list);
+        setLoading(false);
+      },
+      () => {
+        setLoading(false);
+      }
+    );
     return () => unsub();
   }, [user]);
 
@@ -87,14 +96,26 @@ export function OrdersPage() {
     const q = searchQuery.trim().toLowerCase();
     return orders.filter((order) => {
       if (statusFilter !== 'all') {
-        if (statusFilter === 'placed' && order.status !== 'placed' && order.status !== 'confirmed' && order.status !== 'packed') {
+        if (
+          statusFilter === 'placed' &&
+          !['placed', 'confirmed', 'processing', 'packed'].includes(order.status)
+        ) {
           return false;
-        } else if (statusFilter !== 'placed' && order.status !== statusFilter) {
+        } else if (
+          statusFilter === 'shipped' &&
+          !['shipped', 'out_for_delivery'].includes(order.status)
+        ) {
+          return false;
+        } else if (
+          statusFilter !== 'placed' &&
+          statusFilter !== 'shipped' &&
+          order.status !== statusFilter
+        ) {
           return false;
         }
       }
       if (q) {
-        const hay = `${order.orderNumber} ${order.items.map((i) => i.name).join(' ')}`.toLowerCase();
+        const hay = `${order.orderNumber} ${order.trackingNumber || ''} ${order.shippingProvider || ''} ${order.items.map((i) => i.name).join(' ')}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -164,12 +185,18 @@ export function OrdersPage() {
     }
   };
 
-  const getVideoOrderBadge = (status: OrderStatus, total: number) => {
+  const getVideoOrderBadge = (order: Order) => {
+    const { status, total, shippingProvider, statusHistory } = order;
+    const latestNote =
+      statusHistory && statusHistory.length > 0
+        ? statusHistory[statusHistory.length - 1]?.note
+        : '';
+
     switch (status) {
       case 'delivered':
         return {
-          title: 'Delivered Early',
-          subtitle: 'Package delivered to your address',
+          title: 'Delivered',
+          subtitle: latestNote || 'Package delivered to your address',
           dotColor: 'bg-[#038D63]',
           textColor: 'text-slate-900',
         };
@@ -187,18 +214,48 @@ export function OrdersPage() {
           dotColor: 'bg-amber-500',
           textColor: 'text-slate-900',
         };
-      case 'shipped':
       case 'out_for_delivery':
         return {
-          title: status === 'out_for_delivery' ? 'Out for Delivery' : 'Order Shipped',
-          subtitle: 'Arriving soon via Zeenkart Express',
+          title: 'Out for Delivery',
+          subtitle:
+            latestNote ||
+            `Delivery agent is on the way via ${shippingProvider || 'Zeenkart Express'}`,
           dotColor: 'bg-[#9F2089]',
+          textColor: 'text-slate-900',
+        };
+      case 'shipped':
+        return {
+          title: 'Order Shipped',
+          subtitle:
+            latestNote || `Dispatched via ${shippingProvider || 'Courier Partner'}`,
+          dotColor: 'bg-[#9F2089]',
+          textColor: 'text-slate-900',
+        };
+      case 'packed':
+        return {
+          title: 'Packed & Ready to Ship',
+          subtitle: latestNote || 'Your order is packed and awaiting courier pickup',
+          dotColor: 'bg-sky-600',
+          textColor: 'text-slate-900',
+        };
+      case 'processing':
+        return {
+          title: 'Processing Order',
+          subtitle: latestNote || 'Quality check & packing in progress',
+          dotColor: 'bg-sky-600',
+          textColor: 'text-slate-900',
+        };
+      case 'confirmed':
+        return {
+          title: 'Order Confirmed',
+          subtitle: latestNote || 'Seller confirmed your order',
+          dotColor: 'bg-[#038D63]',
           textColor: 'text-slate-900',
         };
       default:
         return {
           title: 'Order Placed',
-          subtitle: 'Seller is packing your order',
+          subtitle: latestNote || 'Order received — awaiting confirmation',
           dotColor: 'bg-[#038D63]',
           textColor: 'text-slate-900',
         };
@@ -548,9 +605,10 @@ export function OrdersPage() {
             )}
           </div>
         ) : (
-          /* Real Customer Orders List (Matches Video 1:07 - 1:11 card layout + Direct Bill PDF Download) */
+          /* Real Customer Orders List (Synced live with Admin Tracking & Courier Details) */
           filteredOrders.map((order) => {
-            const badge = getVideoOrderBadge(order.status, order.total);
+            const badge = getVideoOrderBadge(order);
+            const courierUrl = getCourierTrackingUrl(order.shippingProvider, order.trackingNumber);
             return (
               <div
                 key={order.id}
@@ -612,10 +670,62 @@ export function OrdersPage() {
                         to={`/order-confirmation/${order.id}`}
                         className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-bold text-[#9F2089] hover:bg-[#FDF2F8]"
                       >
-                        Track Order
+                        Live Track
                       </Link>
                     </div>
                   </div>
+
+                  {/* Live Courier Partner & Tracking ID Strip (Controlled from Admin Panel) */}
+                  {(order.trackingNumber || order.shippingProvider) && (
+                    <div className="rounded-xl bg-[#F0FDF9] border border-[#D1FAE5] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Truck className="w-4 h-4 text-[#0F766E] shrink-0" />
+                        <span className="text-slate-700">
+                          Courier:{' '}
+                          <strong className="text-slate-900">
+                            {order.shippingProvider || 'Courier Partner'}
+                          </strong>
+                        </span>
+                        {order.trackingNumber && (
+                          <>
+                            <span className="text-slate-300">|</span>
+                            <span className="text-slate-700">
+                              Tracking ID:{' '}
+                              <strong className="font-mono text-[#0F766E] tracking-wide">
+                                {order.trackingNumber}
+                              </strong>
+                            </span>
+                          </>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {order.trackingNumber && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(order.trackingNumber || '');
+                              showToast(`Tracking ID ${order.trackingNumber} copied!`, 'success');
+                            }}
+                            className="inline-flex items-center gap-1 rounded-md bg-white border border-slate-200 px-2 py-1 text-[11px] font-bold text-slate-700 hover:border-[#0F766E] hover:text-[#0F766E]"
+                          >
+                            <Copy className="w-3 h-3" />
+                            Copy ID
+                          </button>
+                        )}
+                        {courierUrl && (
+                          <a
+                            href={courierUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md bg-[#0F766E] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#115E59]"
+                          >
+                            Track Courier
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Items inside Order + Inline 5-Star Feedback Prompt */}
                   <div className="divide-y divide-slate-100">

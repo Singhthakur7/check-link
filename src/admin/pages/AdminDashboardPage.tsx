@@ -6,8 +6,8 @@ import {
   CheckCircle2,
   Clock,
   IndianRupee,
-  Package,
   ShoppingBag,
+  Truck,
   Users,
   XCircle,
 } from 'lucide-react';
@@ -49,6 +49,9 @@ export function AdminDashboardPage() {
     const lowStockProducts = products.filter((p) => p.stock <= 5);
     const pendingOrders = orders.filter((o) =>
       ['placed', 'confirmed', 'processing', 'packed'].includes(o.status)
+    );
+    const inTransitOrders = orders.filter((o) =>
+      ['shipped', 'out_for_delivery'].includes(o.status)
     );
     const deliveredOrders = orders.filter((o) => o.status === 'delivered');
     const cancelledOrders = orders.filter((o) => o.status === 'cancelled');
@@ -117,6 +120,7 @@ export function AdminDashboardPage() {
       totalProducts: products.length,
       lowStockProducts,
       pendingCount: pendingOrders.length,
+      inTransitCount: inTransitOrders.length,
       deliveredCount: deliveredOrders.length,
       cancelledCount: cancelledOrders.length,
       dailyChart: Array.from(dailyMap.values()),
@@ -163,16 +167,17 @@ export function AdminDashboardPage() {
         </div>
         <div className="flex items-center gap-2.5">
           <Link
-            to="/admin/products"
-            className="px-4 py-2 text-xs font-semibold bg-[#0A0A0B] text-white rounded-lg hover:bg-zinc-800"
+            to="/admin/orders"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#0F766E] text-white rounded-lg hover:bg-[#115E59]"
           >
-            Manage Products
+            <Truck className="w-3.5 h-3.5" />
+            Orders &amp; Live Tracking
           </Link>
           <Link
-            to="/admin/orders"
+            to="/admin/products"
             className="px-4 py-2 text-xs font-semibold bg-white border border-zinc-300 text-[#0A0A0B] rounded-lg hover:bg-zinc-50"
           >
-            Manage Orders
+            Manage Products
           </Link>
         </div>
       </div>
@@ -196,6 +201,16 @@ export function AdminDashboardPage() {
 
       {/* Secondary Status Counters */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <Link
+          to="/admin/orders"
+          className="bg-white border border-zinc-200 hover:border-[#0F766E] rounded-xl p-4 flex items-center justify-between transition-colors"
+        >
+          <div>
+            <p className="text-xs text-zinc-500">Shipped / In Transit</p>
+            <p className="text-lg font-bold text-[#9F2089] tabular-nums">{stats.inTransitCount}</p>
+          </div>
+          <Truck className="w-5 h-5 text-[#9F2089]" />
+        </Link>
         <div className="bg-white border border-zinc-200 rounded-xl p-4 flex items-center justify-between">
           <div>
             <p className="text-xs text-zinc-500">Delivered Orders</p>
@@ -218,13 +233,6 @@ export function AdminDashboardPage() {
             </p>
           </div>
           <AlertTriangle className="w-5 h-5 text-amber-600" />
-        </div>
-        <div className="bg-white border border-zinc-200 rounded-xl p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs text-zinc-500">Total Products</p>
-            <p className="text-lg font-bold text-[#0A0A0B] tabular-nums">{stats.totalProducts}</p>
-          </div>
-          <Package className="w-5 h-5 text-zinc-600" />
         </div>
       </div>
 
@@ -301,7 +309,8 @@ export function AdminDashboardPage() {
           </div>
           {orders.length === 0 ? (
             <div className="p-8 text-center text-xs text-zinc-500">
-              No orders recorded yet. Place a test COD order from the storefront to watch it appear here in real time.
+              No orders recorded yet. Every new customer order placed on the storefront appears here
+              automatically in real time with full tracking controls.
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -310,7 +319,7 @@ export function AdminDashboardPage() {
                   <tr>
                     <th className="px-4 py-3 font-semibold">Order ID</th>
                     <th className="px-4 py-3 font-semibold">Customer</th>
-                    <th className="px-4 py-3 font-semibold">Date</th>
+                    <th className="px-4 py-3 font-semibold">Courier &amp; Tracking ID</th>
                     <th className="px-4 py-3 font-semibold">Status</th>
                     <th className="px-4 py-3 font-semibold text-right">Amount</th>
                   </tr>
@@ -318,11 +327,36 @@ export function AdminDashboardPage() {
                 <tbody className="divide-y divide-zinc-100">
                   {orders.slice(0, 6).map((o) => (
                     <tr key={o.id} className="hover:bg-zinc-50">
-                      <td className="px-4 py-3 font-mono font-semibold text-[#0A0A0B]">
-                        {o.orderNumber}
+                      <td className="px-4 py-3">
+                        <Link
+                          to="/admin/orders"
+                          className="font-mono font-semibold text-[#0F766E] hover:underline block"
+                        >
+                          {o.orderNumber}
+                        </Link>
+                        <span className="text-[11px] text-zinc-500">{formatDateTime(o.createdAt)}</span>
                       </td>
-                      <td className="px-4 py-3 text-zinc-700">{o.customerName}</td>
-                      <td className="px-4 py-3 text-zinc-500">{formatDateTime(o.createdAt)}</td>
+                      <td className="px-4 py-3 text-zinc-700">
+                        <p className="font-semibold text-[#0A0A0B]">{o.customerName}</p>
+                        <p className="text-[11px] text-zinc-500 font-mono">{o.customerPhone}</p>
+                      </td>
+                      <td className="px-4 py-3">
+                        {o.trackingNumber ? (
+                          <div>
+                            <p className="font-semibold text-[#0A0A0B]">
+                              {o.shippingProvider || 'Courier'}
+                            </p>
+                            <p className="font-mono text-[11px] text-[#0F766E]">{o.trackingNumber}</p>
+                          </div>
+                        ) : (
+                          <Link
+                            to="/admin/orders"
+                            className="text-[11px] font-semibold text-[#9F2089] hover:underline"
+                          >
+                            + Add Tracking ID
+                          </Link>
+                        )}
+                      </td>
                       <td className="px-4 py-3 font-medium text-[#0A0A0B]">
                         {getOrderStatusLabel(o.status)}
                       </td>

@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from '../firebase/config';
+import { auth, db } from '../firebase/config';
 import { checkIsAdmin, ensureUserProfile } from '../services/authService';
 import type { UserProfile } from '../types';
 
@@ -27,28 +27,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setIsAdmin(false);
       return;
     }
-    await current.reload().catch(() => {});
+    try {
+      await current.reload();
+      await current.getIdToken(true);
+    } catch {
+      // Ignore reload errors when offline
+    }
     const admin = await checkIsAdmin(auth.currentUser);
     setIsAdmin(admin);
   };
 
   useEffect(() => {
     let unsubProfile: (() => void) | null = null;
+    let activeRun = 0;
 
     const unsubAuth = onAuthStateChanged(auth, async (firebaseUser) => {
+      const runId = ++activeRun;
+
       if (unsubProfile) {
         unsubProfile();
         unsubProfile = null;
       }
 
-      setUser(firebaseUser);
-
       if (!firebaseUser) {
+        setUser(null);
         setProfile(null);
         setIsAdmin(false);
         setLoading(false);
         return;
       }
+
+      // Keep loading=true while resolving profile & admin privileges so AdminProtectedRoute
+      // never flashes "Admin Access Required" right after sign-in.
+      setLoading(true);
+      setUser(firebaseUser);
 
       try {
         await ensureUserProfile(firebaseUser);
@@ -57,22 +69,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       const adminStatus = await checkIsAdmin(firebaseUser);
+      if (runId !== activeRun) return;
       setIsAdmin(adminStatus);
 
       unsubProfile = onSnapshot(
         doc(db, 'users', firebaseUser.uid),
         (snap) => {
+          if (runId !== activeRun) return;
           setProfile(snap.exists() ? (snap.data() as UserProfile) : null);
           setLoading(false);
         },
         (error) => {
+          if (runId !== activeRun) return;
+          console.warn('Profile snapshot warning:', error.message);
           setLoading(false);
-          handleFirestoreError(error, OperationType.GET, `users/${firebaseUser.uid}`);
         }
       );
     });
 
     return () => {
+      activeRun++;
       unsubAuth();
       if (unsubProfile) unsubProfile();
     };
