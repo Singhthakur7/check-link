@@ -2,16 +2,19 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Camera,
-  CheckCircle2,
   ChevronRight,
+  Download,
+  FileText,
   Package,
-  RotateCcw,
   Search,
   SlidersHorizontal,
   Star,
-  Truck,
   X,
 } from 'lucide-react';
+import {
+  downloadOrderInvoicePdf,
+  TaxInvoiceModal,
+} from '../components/storefront/TaxInvoiceModal';
 import { ZeenkartSpinner } from '../components/storefront/ZeenkartSplashAndOnboarding';
 import { ConfirmationDialog, SafeImage } from '../components/ui/CommonUI';
 import { useAuth } from '../context/AuthContext';
@@ -32,7 +35,7 @@ const STAR_LABELS = ['Very Bad', 'Bad', 'Ok-Ok', 'Good', 'Very Good'];
 
 export function OrdersPage() {
   const { user, profile } = useAuth();
-  const { products, settings, setAuthSheetOpen, t } = useStore();
+  const { products, settings, deliveryLocation, setAuthSheetOpen, t } = useStore();
   const { showToast } = useToast();
 
   const [orders, setOrders] = useState<Order[]>([]);
@@ -44,6 +47,10 @@ export function OrdersPage() {
   // Order cancellation state
   const [orderToCancel, setOrderToCancel] = useState<Order | null>(null);
   const [cancelling, setCancelling] = useState(false);
+
+  // Tax Invoice Modal & PDF Download state
+  const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
+  const [downloadingOrderId, setDownloadingOrderId] = useState<string | null>(null);
 
   // Inline 5-star ratings per orderId_productId (Video 1:07 - 1:11)
   const [ratingsMap, setRatingsMap] = useState<Record<string, number>>({});
@@ -58,8 +65,8 @@ export function OrdersPage() {
   const [submittingReview, setSubmittingReview] = useState(false);
 
   useDocumentSeo({
-    title: 'My Orders — Zeenkart',
-    description: 'Track your Zeenkart orders, view refund status, and rate delivered products.',
+    title: 'My Orders & GST Bills — Zeenkart',
+    description: 'Track your Zeenkart orders, download official GST Tax Invoice PDF bills, view refund status, and rate delivered products.',
   });
 
   useEffect(() => {
@@ -198,6 +205,65 @@ export function OrdersPage() {
     }
   };
 
+  const handleDownloadBillPdf = async (order: Order) => {
+    setDownloadingOrderId(order.id);
+    try {
+      await downloadOrderInvoicePdf(order, settings);
+      showToast(`GST Bill PDF downloaded for Order ${order.orderNumber}`, 'success');
+    } catch {
+      showToast('Could not generate PDF bill right now.', 'error');
+    } finally {
+      setDownloadingOrderId(null);
+    }
+  };
+
+  const buildSampleOrderForPreview = (demoProd: (typeof products)[number], idx: number): Order => {
+    const unitPrice = demoProd.sellingPrice ?? demoProd.salePrice;
+    const originalPrice = demoProd.regularPrice ?? demoProd.price;
+    return {
+      id: `sample_ord_${idx + 1}`,
+      orderNumber: `ZK-261128-${1947 + idx}`,
+      userId: user?.uid || 'guest_preview',
+      customerName: profile?.name || user?.displayName || 'Aarav Sharma (Sample Customer)',
+      customerEmail: profile?.email || user?.email || 'customer@zeenkart.com',
+      customerPhone: profile?.phone || user?.phoneNumber || '+91 98765 43210',
+      shippingAddress: {
+        line1: 'Flat 402, Shanti Residency, Main Market Road',
+        landmark: 'Near City Mall',
+        city: deliveryLocation.city || 'Katni',
+        state: deliveryLocation.stateName || 'Madhya Pradesh',
+        pinCode: deliveryLocation.pinCode || '483501',
+        country: 'India',
+      },
+      items: [
+        {
+          productId: demoProd.id,
+          name: demoProd.name,
+          slug: demoProd.slug,
+          sku: demoProd.sku || `ZK-SKU-${101 + idx}`,
+          image: demoProd.images[0] || '',
+          variantName: 'Free Size',
+          unitPrice,
+          originalPrice,
+          quantity: 1,
+          lineTotal: unitPrice,
+        },
+      ],
+      subtotal: unitPrice,
+      discount: 0,
+      shippingCharge: 0,
+      total: unitPrice,
+      paymentMethod: idx === 0 ? 'online_pending' : 'cod',
+      paymentStatus: idx === 0 ? 'paid' : 'refunded',
+      status: idx === 0 ? 'delivered' : 'cancelled',
+      trackingNumber: `ZEX194711955${idx}IN`,
+      shippingProvider: 'Zeenkart Express Logistics',
+      statusHistory: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  };
+
   return (
     <div className="bg-[#F4F5F7] min-h-screen pb-12">
       {/* Top Header: MY ORDERS (Video 1:07) */}
@@ -258,7 +324,7 @@ export function OrdersPage() {
                 Sign up to check your live order details & refunds
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Login with Mobile OTP, Email ID & Password, or Google to track your purchases and rate products.
+                Login with Mobile OTP, Email ID & Password, or Google to track your purchases and download GST bills.
               </p>
             </div>
             <button
@@ -284,7 +350,7 @@ export function OrdersPage() {
                 : 'No orders placed yet'}
             </h3>
             <p className="mt-1 text-xs text-slate-500 max-w-sm mx-auto">
-              Shop from 18 categories on Zeenkart with Free Delivery, Cash on Delivery, and 7 Days Easy Returns.
+              Shop across all categories on Zeenkart with Free Delivery, Cash on Delivery, GST Tax Invoices, and 7 Days Easy Returns.
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2.5">
               {statusFilter !== 'all' && (
@@ -304,24 +370,45 @@ export function OrdersPage() {
               </Link>
             </div>
 
-            {/* Interactive Preview Sample Cards so guest/new shoppers can also experience the exact Video 1:07 - 1:11 Feedback UI */}
+            {/* Interactive Preview Sample Cards so guest/new shoppers can also experience the exact Video 1:07 - 1:11 Feedback UI + PDF Bill Download */}
             {orders.length === 0 && products.length > 0 && (
               <div className="mt-8 pt-6 border-t border-slate-100 text-left">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-3 text-center">
-                  Sample Delivered & Refunded Order Preview (Try Rating Below)
+                  Sample Delivered Order &amp; Official GST Bill Preview (Try PDF Bill Download &amp; Rating Below)
                 </p>
                 <div className="space-y-3">
                   {products.slice(0, 2).map((demoProd, idx) => {
                     const demoKey = `demo_${demoProd.id}`;
                     const currentStars = ratingsMap[demoKey] || (idx === 0 ? 5 : 0);
+                    const sampleOrder = buildSampleOrderForPreview(demoProd, idx);
                     return (
                       <div
                         key={demoProd.id}
                         className="rounded-xl border border-slate-200 bg-white overflow-hidden"
                       >
-                        <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                          <span>16th October · Order ID #{1947119557 + idx}</span>
-                          <span className="font-semibold text-slate-700">Sold to You</span>
+                        <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                          <span>16th October · Order ID #{sampleOrder.orderNumber}</span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setInvoiceOrder(sampleOrder)}
+                              className="inline-flex items-center gap-1 rounded-md border border-[#0F766E] bg-[#F0FDF9] px-2.5 py-1 text-[11px] font-bold text-[#0F766E] hover:bg-[#D1FAE5]/60"
+                            >
+                              <FileText className="w-3 h-3" />
+                              View Bill
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadBillPdf(sampleOrder)}
+                              disabled={downloadingOrderId === sampleOrder.id}
+                              className="inline-flex items-center gap-1 rounded-md bg-[#0F766E] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#115E59] disabled:opacity-60"
+                            >
+                              <Download className="w-3 h-3" />
+                              {downloadingOrderId === sampleOrder.id
+                                ? 'Downloading...'
+                                : 'Download Bill PDF'}
+                            </button>
+                          </div>
                         </div>
                         <div className="p-4">
                           <div className="flex items-start justify-between gap-3">
@@ -338,8 +425,8 @@ export function OrdersPage() {
                               </div>
                               <p className="text-xs text-slate-500 mt-0.5 ml-4">
                                 {idx === 0
-                                  ? 'Wed, 22 Oct'
-                                  : `₹${demoProd.salePrice} refunded · As per your request`}
+                                  ? 'Wed, 22 Oct · GST Tax Invoice Available'
+                                  : `₹${demoProd.sellingPrice ?? demoProd.salePrice} refunded · As per your request`}
                               </p>
                             </div>
                             <Link
@@ -365,7 +452,7 @@ export function OrdersPage() {
                                 {demoProd.name}
                               </p>
                               <p className="text-[11px] text-slate-500 mt-0.5">
-                                Size: Free Size • Qty: 1
+                                Size: Free Size • Qty: 1 • ₹{demoProd.sellingPrice ?? demoProd.salePrice}
                               </p>
                             </div>
                             <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
@@ -461,7 +548,7 @@ export function OrdersPage() {
             )}
           </div>
         ) : (
-          /* Real Customer Orders List (Matches Video 1:07 - 1:11 card layout) */
+          /* Real Customer Orders List (Matches Video 1:07 - 1:11 card layout + Direct Bill PDF Download) */
           filteredOrders.map((order) => {
             const badge = getVideoOrderBadge(order.status, order.total);
             return (
@@ -485,7 +572,7 @@ export function OrdersPage() {
 
                 <div className="p-4 space-y-3.5">
                   {/* Status Row */}
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <div className="flex items-center gap-2">
                         <span className={`h-2.5 w-2.5 rounded-full ${badge.dotColor}`} />
@@ -494,7 +581,7 @@ export function OrdersPage() {
                       <p className="text-xs text-slate-500 mt-0.5 ml-4">{badge.subtitle}</p>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       {order.status === 'placed' && (
                         <button
                           type="button"
@@ -504,11 +591,28 @@ export function OrdersPage() {
                           Cancel Order
                         </button>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => setInvoiceOrder(order)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#0F766E] bg-[#F0FDF9] px-2.5 py-1 text-xs font-bold text-[#0F766E] hover:bg-[#D1FAE5]/60"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        View Bill
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadBillPdf(order)}
+                        disabled={downloadingOrderId === order.id}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#0F766E] px-2.5 py-1 text-xs font-bold text-white hover:bg-[#115E59] disabled:opacity-60"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        {downloadingOrderId === order.id ? 'PDF...' : 'Download Bill PDF'}
+                      </button>
                       <Link
                         to={`/order-confirmation/${order.id}`}
                         className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-bold text-[#9F2089] hover:bg-[#FDF2F8]"
                       >
-                        Track / Invoice
+                        Track Order
                       </Link>
                     </div>
                   </div>
@@ -780,6 +884,12 @@ export function OrdersPage() {
         message={`Are you sure you want to cancel order ${orderToCancel?.orderNumber}? Stock will be restored and your refund will be processed automatically.`}
         confirmLabel={cancelling ? 'Cancelling...' : 'Yes, Cancel Order'}
         danger
+      />
+
+      <TaxInvoiceModal
+        order={invoiceOrder}
+        settings={settings}
+        onClose={() => setInvoiceOrder(null)}
       />
     </div>
   );

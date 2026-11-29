@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -15,7 +15,7 @@ import { ProductCard } from '../components/storefront/ProductCard';
 import { EmptyState, ProductCardSkeleton } from '../components/ui/CommonUI';
 import { useStore } from '../context/StoreContext';
 import { useDocumentSeo } from '../hooks/useDocumentTitle';
-import { formatCurrency, getDiscountPercent } from '../utils/format';
+import { formatCurrency, getDiscountPercent, slugify } from '../utils/format';
 import { POPULAR_SEARCHES } from '../utils/seedData';
 
 type SortOption =
@@ -38,11 +38,12 @@ const SORT_LABELS: Record<SortOption, string> = {
 };
 
 const PRICE_BUCKETS = [
-  { label: 'All Prices', max: 15000 },
+  { label: 'All Prices', max: 100000 },
   { label: 'Under ₹299', max: 299 },
   { label: 'Under ₹499', max: 499 },
   { label: 'Under ₹999', max: 999 },
   { label: 'Under ₹1,999', max: 1999 },
+  { label: 'Under ₹4,999', max: 4999 },
 ];
 
 const DISCOUNT_OPTIONS = [
@@ -74,6 +75,7 @@ export function ShopPage() {
   } = useStore();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const productGridRef = useRef<HTMLDivElement>(null);
 
   const [queryText, setQueryText] = useState(searchParams.get('q') || '');
   const [subCategoryTitle, setSubCategoryTitle] = useState(searchParams.get('sub') || '');
@@ -84,7 +86,7 @@ export function ShopPage() {
   const [selectedBrand, setSelectedBrand] = useState('all');
   const [selectedVariantOpt, setSelectedVariantOpt] = useState('all');
   const [maxPrice, setMaxPrice] = useState<number>(
-    Number(searchParams.get('maxPrice')) > 0 ? Number(searchParams.get('maxPrice')) : 15000
+    Number(searchParams.get('maxPrice')) > 0 ? Number(searchParams.get('maxPrice')) : 100000
   );
   const [minDiscount, setMinDiscount] = useState<number>(
     Number(searchParams.get('minDiscount')) > 0 ? Number(searchParams.get('minDiscount')) : 0
@@ -96,11 +98,17 @@ export function ShopPage() {
   );
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
-  // Bottom sheets for [↑↓ Sort] [Price ∨] [Rating ∨] [Filters] matching Video 0:46 - 0:48
+  // Bottom sheets for [↑↓ Sort] [Price ∨] [Rating ∨] [Filters]
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [mobileSortOpen, setMobileSortOpen] = useState(false);
   const [mobilePriceOpen, setMobilePriceOpen] = useState(false);
   const [mobileRatingOpen, setMobileRatingOpen] = useState(false);
+
+  const scrollToProductGrid = () => {
+    window.requestAnimationFrame(() => {
+      productGridRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
 
   useEffect(() => {
     const q = searchParams.get('q') || '';
@@ -119,16 +127,43 @@ export function ShopPage() {
     setSelectedGender(gen);
     setCollectionFilter(flt);
     if (mp > 0) setMaxPrice(mp);
-    else if (!searchParams.has('maxPrice')) setMaxPrice(15000);
+    else if (!searchParams.has('maxPrice')) setMaxPrice(100000);
     if (md > 0) setMinDiscount(md);
     else if (!searchParams.has('minDiscount')) setMinDiscount(0);
     if (srt && SORT_LABELS[srt]) setSortBy(srt);
     setVisibleCount(PAGE_SIZE);
   }, [searchParams]);
 
-  const activeCategoryObj = categories.find(
-    (c) => c.id === selectedCategory || c.slug === selectedCategory
+  // Only show categories with > 0 products
+  const nonEmptyCategories = useMemo(
+    () => categories.filter((c) => (c.productCount ?? 0) > 0),
+    [categories]
   );
+
+  const activeCategoryObj = useMemo(
+    () =>
+      nonEmptyCategories.find(
+        (c) =>
+          c.id.toLowerCase() === selectedCategory.toLowerCase() ||
+          c.slug.toLowerCase() === selectedCategory.toLowerCase() ||
+          c.name.trim().toLowerCase() === selectedCategory.trim().toLowerCase()
+      ),
+    [nonEmptyCategories, selectedCategory]
+  );
+
+  const matchesActiveParentCategory = (p: (typeof products)[number]) => {
+    if (selectedCategory === 'all') return true;
+    const targetSlug = (activeCategoryObj?.id || slugify(selectedCategory)).toLowerCase();
+    const targetName = (activeCategoryObj?.name || selectedCategory).trim().toLowerCase();
+    const pCatId = (p.categoryId || '').trim().toLowerCase();
+    const pParentName = (p.parentCategory || '').trim().toLowerCase();
+    return (
+      pCatId === targetSlug ||
+      slugify(pParentName) === targetSlug ||
+      pParentName === targetName
+    );
+  };
+
   const pageHeading =
     (selectedSubCategory !== 'all' ? selectedSubCategory.toUpperCase() : '') ||
     subCategoryTitle ||
@@ -137,26 +172,28 @@ export function ShopPage() {
 
   useDocumentSeo({
     title: `${pageHeading} — Zeenkart`,
-    description: `Shop ${pageHeading} at direct supplier prices with Free Delivery, UPI discounts, and 7 Days Easy Return on Zeenkart.`,
+    description: `Shop ${pageHeading} at direct supplier prices with Free Delivery, 100% Secure Online Checkout, and 7 Days Easy Return on Zeenkart.`,
   });
 
   // Dynamic sub-categories with product counts from `category`
   const availableSubCategories = useMemo(() => {
-    const counts = new Map<string, number>();
+    const counts = new Map<string, { name: string; count: number }>();
     for (const p of products) {
-      if (
-        selectedCategory !== 'all' &&
-        p.categoryId !== selectedCategory &&
-        (p.parentCategory || '').toLowerCase() !== (activeCategoryObj?.name || selectedCategory).toLowerCase()
-      ) {
+      if (!matchesActiveParentCategory(p)) {
         continue;
       }
-      const sub = (p.category || p.categoryName || '').trim();
-      if (!sub) continue;
-      counts.set(sub, (counts.get(sub) || 0) + 1);
+      const subRaw = (p.category || p.categoryName || '').trim();
+      if (!subRaw) continue;
+      const subKey = subRaw.toLowerCase();
+      const existing = counts.get(subKey);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        counts.set(subKey, { name: subRaw, count: 1 });
+      }
     }
-    return Array.from(counts.entries())
-      .map(([name, count]) => ({ name, count }))
+    return Array.from(counts.values())
+      .filter((s) => s.count > 0)
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   }, [products, selectedCategory, activeCategoryObj]);
 
@@ -182,24 +219,20 @@ export function ShopPage() {
 
   const filteredProducts = useMemo(() => {
     const q = queryText.trim().toLowerCase();
+    const subTarget = selectedSubCategory.trim().toLowerCase();
+
     const list = products.filter((p) => {
-      if (selectedCategory !== 'all') {
-        const matchesCatId = p.categoryId === selectedCategory;
-        const matchesParentName =
-          (p.parentCategory || '').toLowerCase() ===
-          (activeCategoryObj?.name || selectedCategory).toLowerCase();
-        if (!matchesCatId && !matchesParentName) return false;
-      }
-      if (
-        selectedSubCategory !== 'all' &&
-        (p.category || p.categoryName || '').toLowerCase() !== selectedSubCategory.toLowerCase()
-      ) {
-        return false;
+      if (!matchesActiveParentCategory(p)) return false;
+      if (selectedSubCategory !== 'all') {
+        const pSub = (p.category || p.categoryName || '').trim().toLowerCase();
+        if (pSub !== subTarget && slugify(pSub) !== slugify(subTarget)) {
+          return false;
+        }
       }
       if (selectedBrand !== 'all' && p.brand !== selectedBrand) return false;
       const sellingPrice = p.sellingPrice ?? p.salePrice;
       const regularPrice = p.regularPrice ?? p.price;
-      if (maxPrice < 15000 && sellingPrice > maxPrice) return false;
+      if (maxPrice < 100000 && sellingPrice > maxPrice) return false;
       if (minDiscount > 0 && getDiscountPercent(regularPrice, sellingPrice) < minDiscount) return false;
       if (minRating > 0 && (p.rating || 0) < minRating) return false;
       if (inStockOnly && p.stock <= 0) return false;
@@ -290,7 +323,7 @@ export function ShopPage() {
     sortBy,
   ]);
 
-  const resetFilters = () => {
+  const resetFilters = (shouldScroll = true) => {
     setQueryText('');
     setSubCategoryTitle('');
     setSelectedCategory('all');
@@ -299,13 +332,35 @@ export function ShopPage() {
     setCollectionFilter('all');
     setSelectedBrand('all');
     setSelectedVariantOpt('all');
-    setMaxPrice(15000);
+    setMaxPrice(100000);
     setMinDiscount(0);
     setMinRating(0);
     setInStockOnly(false);
     setSortBy('recommended');
     setVisibleCount(PAGE_SIZE);
     setSearchParams({});
+    if (shouldScroll) {
+      scrollToProductGrid();
+    }
+  };
+
+  const handleSelectParentCategory = (catId: string, shouldScroll = true) => {
+    setSelectedCategory(catId);
+    setSelectedSubCategory('all');
+    setSubCategoryTitle('');
+    setVisibleCount(PAGE_SIZE);
+    if (shouldScroll) {
+      scrollToProductGrid();
+    }
+  };
+
+  const handleSelectSubCategory = (subName: string, shouldScroll = true) => {
+    setSelectedSubCategory(subName);
+    setSubCategoryTitle(subName === 'all' ? '' : subName);
+    setVisibleCount(PAGE_SIZE);
+    if (shouldScroll) {
+      scrollToProductGrid();
+    }
   };
 
   const activeFilterCount =
@@ -315,7 +370,7 @@ export function ShopPage() {
     (collectionFilter !== 'all' ? 1 : 0) +
     (selectedBrand !== 'all' ? 1 : 0) +
     (selectedVariantOpt !== 'all' ? 1 : 0) +
-    (maxPrice < 15000 ? 1 : 0) +
+    (maxPrice < 100000 ? 1 : 0) +
     (minDiscount > 0 ? 1 : 0) +
     (minRating > 0 ? 1 : 0) +
     (inStockOnly ? 1 : 0);
@@ -327,16 +382,12 @@ export function ShopPage() {
       {/* Parent Categories */}
       <div>
         <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5">
-          Parent Categories ({categories.length})
+          Parent Categories ({nonEmptyCategories.length})
         </h3>
         <div className="space-y-1 max-h-60 overflow-y-auto pr-1">
           <button
             type="button"
-            onClick={() => {
-              setSelectedCategory('all');
-              setSelectedSubCategory('all');
-              setVisibleCount(PAGE_SIZE);
-            }}
+            onClick={() => resetFilters(true)}
             className={`w-full flex items-center justify-between text-left px-3 py-2 text-xs font-bold rounded-lg transition-colors ${
               selectedCategory === 'all'
                 ? 'bg-[#9F2089] text-white'
@@ -346,15 +397,11 @@ export function ShopPage() {
             <span>All Products</span>
             <span className="tabular-nums opacity-80">({products.length})</span>
           </button>
-          {categories.map((cat) => (
+          {nonEmptyCategories.map((cat) => (
             <button
               key={cat.id}
               type="button"
-              onClick={() => {
-                setSelectedCategory(cat.id);
-                setSelectedSubCategory('all');
-                setVisibleCount(PAGE_SIZE);
-              }}
+              onClick={() => handleSelectParentCategory(cat.id, true)}
               className={`w-full flex items-center justify-between text-left px-3 py-2 text-xs font-semibold rounded-lg transition-colors ${
                 selectedCategory === cat.id
                   ? 'bg-[#9F2089] text-white font-bold'
@@ -377,10 +424,7 @@ export function ShopPage() {
           <div className="space-y-1 max-h-52 overflow-y-auto pr-1">
             <button
               type="button"
-              onClick={() => {
-                setSelectedSubCategory('all');
-                setVisibleCount(PAGE_SIZE);
-              }}
+              onClick={() => handleSelectSubCategory('all', true)}
               className={`w-full flex items-center justify-between text-left px-3 py-1.5 text-xs font-semibold rounded-lg ${
                 selectedSubCategory === 'all'
                   ? 'bg-[#FDF2F8] text-[#9F2089] font-bold'
@@ -396,10 +440,7 @@ export function ShopPage() {
               <button
                 key={sub.name}
                 type="button"
-                onClick={() => {
-                  setSelectedSubCategory(sub.name);
-                  setVisibleCount(PAGE_SIZE);
-                }}
+                onClick={() => handleSelectSubCategory(sub.name, true)}
                 className={`w-full flex items-center justify-between text-left px-3 py-1.5 text-xs rounded-lg ${
                   selectedSubCategory.toLowerCase() === sub.name.toLowerCase()
                     ? 'bg-[#FDF2F8] text-[#9F2089] font-bold'
@@ -422,7 +463,10 @@ export function ShopPage() {
             <button
               key={g}
               type="button"
-              onClick={() => setSelectedGender(g)}
+              onClick={() => {
+                setSelectedGender(g);
+                setVisibleCount(PAGE_SIZE);
+              }}
               className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
                 selectedGender === g
                   ? 'bg-[#FDF2F8] border-[#9F2089] text-[#9F2089] font-bold'
@@ -440,7 +484,9 @@ export function ShopPage() {
         <div className="flex items-center justify-between mb-2">
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Price Range</h3>
           <span className="text-xs font-bold text-[#9F2089] tabular-nums">
-            Up to {formatCurrency(maxPrice, settings.currencySymbol)}
+            {maxPrice >= 100000
+              ? 'All Prices'
+              : `Up to ${formatCurrency(maxPrice, settings.currencySymbol)}`}
           </span>
         </div>
         <div className="flex flex-wrap gap-1.5 mb-3">
@@ -448,7 +494,10 @@ export function ShopPage() {
             <button
               key={bucket.label}
               type="button"
-              onClick={() => setMaxPrice(bucket.max)}
+              onClick={() => {
+                setMaxPrice(bucket.max);
+                setVisibleCount(PAGE_SIZE);
+              }}
               className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors ${
                 maxPrice === bucket.max
                   ? 'bg-[#FDF2F8] border-[#9F2089] text-[#9F2089] font-bold'
@@ -462,10 +511,13 @@ export function ShopPage() {
         <input
           type="range"
           min={199}
-          max={15000}
-          step={100}
+          max={100000}
+          step={200}
           value={maxPrice}
-          onChange={(e) => setMaxPrice(Number(e.target.value))}
+          onChange={(e) => {
+            setMaxPrice(Number(e.target.value));
+            setVisibleCount(PAGE_SIZE);
+          }}
           className="w-full accent-[#9F2089]"
         />
       </div>
@@ -480,7 +532,10 @@ export function ShopPage() {
             <button
               key={opt.label}
               type="button"
-              onClick={() => setMinDiscount(opt.min)}
+              onClick={() => {
+                setMinDiscount(opt.min);
+                setVisibleCount(PAGE_SIZE);
+              }}
               className={`px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors ${
                 minDiscount === opt.min
                   ? 'bg-[#9F2089] border-[#9F2089] text-white font-bold'
@@ -503,7 +558,10 @@ export function ShopPage() {
             <button
               key={opt.label}
               type="button"
-              onClick={() => setMinRating(opt.min)}
+              onClick={() => {
+                setMinRating(opt.min);
+                setVisibleCount(PAGE_SIZE);
+              }}
               className={`w-full text-left px-3 py-1.5 text-xs rounded-lg flex items-center gap-1.5 transition-colors ${
                 minRating === opt.min
                   ? 'bg-[#FDF2F8] text-[#9F2089] font-bold'
@@ -526,7 +584,10 @@ export function ShopPage() {
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
-              onClick={() => setSelectedVariantOpt('all')}
+              onClick={() => {
+                setSelectedVariantOpt('all');
+                setVisibleCount(PAGE_SIZE);
+              }}
               className={`px-2.5 py-1 text-xs font-medium rounded-md border ${
                 selectedVariantOpt === 'all'
                   ? 'bg-[#9F2089] border-[#9F2089] text-white'
@@ -539,7 +600,10 @@ export function ShopPage() {
               <button
                 key={opt}
                 type="button"
-                onClick={() => setSelectedVariantOpt(opt)}
+                onClick={() => {
+                  setSelectedVariantOpt(opt);
+                  setVisibleCount(PAGE_SIZE);
+                }}
                 className={`px-2.5 py-1 text-xs font-medium rounded-md border max-w-full truncate ${
                   selectedVariantOpt === opt
                     ? 'bg-[#9F2089] border-[#9F2089] text-white'
@@ -559,7 +623,10 @@ export function ShopPage() {
         <div className="space-y-1 max-h-40 overflow-y-auto pr-1">
           <button
             type="button"
-            onClick={() => setSelectedBrand('all')}
+            onClick={() => {
+              setSelectedBrand('all');
+              setVisibleCount(PAGE_SIZE);
+            }}
             className={`w-full text-left px-3 py-1.5 text-xs rounded-lg ${
               selectedBrand === 'all'
                 ? 'bg-[#FDF2F8] text-[#9F2089] font-bold'
@@ -572,7 +639,10 @@ export function ShopPage() {
             <button
               key={brand}
               type="button"
-              onClick={() => setSelectedBrand(brand)}
+              onClick={() => {
+                setSelectedBrand(brand);
+                setVisibleCount(PAGE_SIZE);
+              }}
               className={`w-full text-left px-3 py-1.5 text-xs rounded-lg ${
                 selectedBrand === brand
                   ? 'bg-[#FDF2F8] text-[#9F2089] font-bold'
@@ -588,7 +658,7 @@ export function ShopPage() {
       {hasActiveFilters && (
         <button
           type="button"
-          onClick={resetFilters}
+          onClick={() => resetFilters(true)}
           className="w-full py-2.5 text-xs font-bold text-rose-600 border border-rose-200 bg-rose-50 rounded-xl hover:bg-rose-100"
         >
           Clear All Filters
@@ -599,7 +669,7 @@ export function ShopPage() {
 
   return (
     <div className="bg-[#F4F5F7] min-h-screen pb-10">
-      {/* Video-Accurate Subcategory Header Bar (Video 0:46 - 0:48: "< WOMEN GOWNS" + Search + Heart + Cart) */}
+      {/* Subcategory Header Bar */}
       <div className="bg-white border-b border-slate-200 px-3 sm:px-6 lg:px-8 h-12 flex items-center justify-between">
         <div className="flex items-center gap-2 min-w-0">
           <button
@@ -614,7 +684,7 @@ export function ShopPage() {
             {pageHeading}
           </h1>
           <span className="hidden sm:inline-block text-xs text-slate-400 tabular-nums">
-            ({filteredProducts.length} items)
+            ({filteredProducts.length.toLocaleString('en-IN')} items)
           </span>
         </div>
 
@@ -647,7 +717,7 @@ export function ShopPage() {
         </div>
       </div>
 
-      {/* Video-Accurate 4-Pill Filter Bar: [↑↓ Sort] [Price ∨] [Rating ∨] [Filters] (Video 0:46 - 0:48) */}
+      {/* 4-Pill Filter Bar: [↑↓ Sort] [Price ∨] [Rating ∨] [Filters] */}
       <div className="sticky top-14 sm:top-16 z-20 bg-white border-b border-slate-200 px-2 sm:px-6 lg:px-8 py-2 shadow-2xs">
         <div className="max-w-7xl mx-auto grid grid-cols-4 gap-1.5 sm:gap-3">
           <button
@@ -667,12 +737,12 @@ export function ShopPage() {
             type="button"
             onClick={() => setMobilePriceOpen(true)}
             className={`flex items-center justify-center gap-1 rounded-lg border py-2 px-2 text-xs font-semibold ${
-              maxPrice < 15000
+              maxPrice < 100000
                 ? 'border-[#9F2089] bg-[#FDF2F8] text-[#9F2089]'
                 : 'border-slate-200 bg-white text-slate-700'
             }`}
           >
-            <span className="truncate">{maxPrice < 15000 ? `≤₹${maxPrice}` : 'Price'}</span>
+            <span className="truncate">{maxPrice < 100000 ? `≤₹${maxPrice}` : 'Price'}</span>
             <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
           </button>
 
@@ -709,7 +779,7 @@ export function ShopPage() {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 pt-3">
+      <div ref={productGridRef} className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 pt-3 scroll-mt-20">
         {/* Top Dynamic Parent Category Tabs & Sub-Category Pills + Instant Search */}
         <div className="mb-3 bg-white border border-slate-200 rounded-2xl p-3 space-y-2.5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -766,11 +836,7 @@ export function ShopPage() {
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
             <button
               type="button"
-              onClick={() => {
-                setSelectedCategory('all');
-                setSelectedSubCategory('all');
-                setVisibleCount(PAGE_SIZE);
-              }}
+              onClick={() => resetFilters(true)}
               className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold border transition-colors ${
                 selectedCategory === 'all'
                   ? 'bg-[#9F2089] text-white border-[#9F2089]'
@@ -779,15 +845,11 @@ export function ShopPage() {
             >
               All Products ({products.length})
             </button>
-            {categories.map((cat) => (
+            {nonEmptyCategories.map((cat) => (
               <button
                 key={cat.id}
                 type="button"
-                onClick={() => {
-                  setSelectedCategory(cat.id);
-                  setSelectedSubCategory('all');
-                  setVisibleCount(PAGE_SIZE);
-                }}
+                onClick={() => handleSelectParentCategory(cat.id, true)}
                 className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold border transition-colors ${
                   selectedCategory === cat.id
                     ? 'bg-[#9F2089] text-white border-[#9F2089]'
@@ -800,17 +862,14 @@ export function ShopPage() {
           </div>
 
           {/* Sub-Category Filters */}
-          {availableSubCategories.length > 1 && (
+          {availableSubCategories.length > 0 && (
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1 border-t border-slate-100">
               <span className="text-[11px] font-semibold text-slate-400 shrink-0 mr-1">
                 Sub-category:
               </span>
               <button
                 type="button"
-                onClick={() => {
-                  setSelectedSubCategory('all');
-                  setVisibleCount(PAGE_SIZE);
-                }}
+                onClick={() => handleSelectSubCategory('all', true)}
                 className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
                   selectedSubCategory === 'all'
                     ? 'border-[#9F2089] bg-[#FDF2F8] text-[#9F2089]'
@@ -823,10 +882,7 @@ export function ShopPage() {
                 <button
                   key={sub.name}
                   type="button"
-                  onClick={() => {
-                    setSelectedSubCategory(sub.name);
-                    setVisibleCount(PAGE_SIZE);
-                  }}
+                  onClick={() => handleSelectSubCategory(sub.name, true)}
                   className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
                     selectedSubCategory.toLowerCase() === sub.name.toLowerCase()
                       ? 'border-[#9F2089] bg-[#FDF2F8] text-[#9F2089]'
@@ -849,6 +905,7 @@ export function ShopPage() {
                 onClick={() => {
                   setSelectedCategory('all');
                   setSelectedSubCategory('all');
+                  setVisibleCount(PAGE_SIZE);
                 }}
                 className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold bg-[#FDF2F8] text-[#9F2089] border border-pink-200 rounded-full"
               >
@@ -859,7 +916,10 @@ export function ShopPage() {
             {selectedSubCategory !== 'all' && (
               <button
                 type="button"
-                onClick={() => setSelectedSubCategory('all')}
+                onClick={() => {
+                  setSelectedSubCategory('all');
+                  setVisibleCount(PAGE_SIZE);
+                }}
                 className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold bg-[#FDF2F8] text-[#9F2089] border border-pink-200 rounded-full"
               >
                 {selectedSubCategory}
@@ -869,17 +929,23 @@ export function ShopPage() {
             {selectedGender !== 'all' && (
               <button
                 type="button"
-                onClick={() => setSelectedGender('all')}
+                onClick={() => {
+                  setSelectedGender('all');
+                  setVisibleCount(PAGE_SIZE);
+                }}
                 className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold bg-[#FDF2F8] text-[#9F2089] border border-pink-200 rounded-full"
               >
                 {selectedGender}
                 <X className="w-3 h-3" />
               </button>
             )}
-            {maxPrice < 15000 && (
+            {maxPrice < 100000 && (
               <button
                 type="button"
-                onClick={() => setMaxPrice(15000)}
+                onClick={() => {
+                  setMaxPrice(100000);
+                  setVisibleCount(PAGE_SIZE);
+                }}
                 className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold bg-[#FDF2F8] text-[#9F2089] border border-pink-200 rounded-full"
               >
                 Under {formatCurrency(maxPrice)}
@@ -889,7 +955,10 @@ export function ShopPage() {
             {minRating > 0 && (
               <button
                 type="button"
-                onClick={() => setMinRating(0)}
+                onClick={() => {
+                  setMinRating(0);
+                  setVisibleCount(PAGE_SIZE);
+                }}
                 className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold bg-[#FDF2F8] text-[#9F2089] border border-pink-200 rounded-full"
               >
                 {minRating}★ &amp; Up
@@ -898,7 +967,7 @@ export function ShopPage() {
             )}
             <button
               type="button"
-              onClick={resetFilters}
+              onClick={() => resetFilters(true)}
               className="text-xs font-bold text-[#9F2089] hover:underline ml-1"
             >
               Reset All
@@ -947,7 +1016,7 @@ export function ShopPage() {
                             key={term}
                             type="button"
                             onClick={() => {
-                              resetFilters();
+                              resetFilters(false);
                               setQueryText(term);
                             }}
                             className="px-3 py-1.5 text-xs font-semibold rounded-full border border-pink-200 bg-[#FDF2F8] text-[#9F2089]"
@@ -958,10 +1027,10 @@ export function ShopPage() {
                       </div>
                       <button
                         type="button"
-                        onClick={resetFilters}
+                        onClick={() => resetFilters(true)}
                         className="px-5 py-2.5 bg-[#9F2089] text-white text-sm font-bold rounded-xl hover:bg-[#7A1668]"
                       >
-                        Reset All Filters
+                        Show All Products ({products.length})
                       </button>
                     </div>
                   }
@@ -1148,7 +1217,7 @@ export function ShopPage() {
             <div className="p-4 border-t border-slate-100 bg-white flex gap-3">
               <button
                 type="button"
-                onClick={resetFilters}
+                onClick={() => resetFilters()}
                 className="flex-1 py-2.5 text-xs font-bold border border-slate-300 text-slate-700 rounded-xl"
               >
                 Clear Filter

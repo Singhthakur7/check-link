@@ -11,7 +11,6 @@ import {
 import { SafeImage } from '../components/ui/CommonUI';
 import { useStore } from '../context/StoreContext';
 import { useDocumentSeo } from '../hooks/useDocumentTitle';
-import { ASSET_IMAGES, CATEGORY_SUBCATEGORIES } from '../utils/seedData';
 
 export function CategoriesPage() {
   const {
@@ -25,34 +24,50 @@ export function CategoriesPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  const initialCat = searchParams.get('cat') || 'popular';
-  const [activeTabId, setActiveTabId] = useState<string>(initialCat);
+  const initialCat = searchParams.get('cat') || 'all';
+  const [activeTabId, setActiveTabId] = useState<string>(
+    initialCat === 'popular' ? 'all' : initialCat
+  );
+
+  // Only show categories with > 0 products
+  const nonEmptyCategories = useMemo(
+    () => categories.filter((c) => (c.productCount ?? 0) > 0),
+    [categories]
+  );
 
   useDocumentSeo({
-    title: `All ${categories.length} Shopping Categories — Zeenkart`,
+    title: `All ${nonEmptyCategories.length} Shopping Categories — Zeenkart`,
     description:
       'Browse all parent categories and sub-categories on Zeenkart with direct factory prices and free delivery.',
   });
+
+  const firstProductThumb = useMemo(
+    () => products.find((p) => Boolean(p.images?.[0]))?.images?.[0] || '',
+    [products]
+  );
 
   // Left sidebar tabs: 'All Products' + all dynamic parent categories from parentCategory
   const sidebarItems = useMemo(() => {
     return [
       {
-        id: 'popular',
+        id: 'all',
         name: t('All Products', 'सभी प्रोडक्ट्स'),
-        image: ASSET_IMAGES.heroFestive,
+        image: firstProductThumb,
         isPopular: true,
         count: products.length,
       },
-      ...categories.map((c) => ({
+      ...nonEmptyCategories.map((c) => ({
         id: c.id,
         name: c.name,
-        image: c.image || ASSET_IMAGES.wirelessMic,
+        image:
+          c.image ||
+          products.find((p) => p.categoryId === c.id && Boolean(p.images?.[0]))?.images?.[0] ||
+          firstProductThumb,
         isPopular: false,
         count: c.productCount ?? 0,
       })),
     ];
-  }, [categories, products.length, t]);
+  }, [nonEmptyCategories, products, firstProductThumb, t]);
 
   const activeCategoryMeta = useMemo(
     () => sidebarItems.find((item) => item.id === activeTabId) || sidebarItems[0],
@@ -60,66 +75,79 @@ export function CategoriesPage() {
   );
 
   const subcategoryGroups = useMemo(() => {
-    if (activeTabId === 'popular') {
-      // Show all parent categories and their sub-categories dynamically
-      if (categories.length > 0) {
-        return categories.map((cat) => ({
-          groupTitle: `${cat.name} (${cat.productCount ?? 0})`,
-          items:
-            cat.subCategories && cat.subCategories.length > 0
-              ? cat.subCategories.map((sub) => ({
+    if (activeTabId === 'all' || !nonEmptyCategories.some((c) => c.id === activeTabId)) {
+      return nonEmptyCategories.map((cat) => ({
+        groupTitle: `${cat.name} (${cat.productCount ?? 0})`,
+        categoryId: cat.id,
+        items:
+          cat.subCategories && cat.subCategories.length > 0
+            ? cat.subCategories
+                .filter((sub) => sub.count > 0)
+                .map((sub) => ({
                   id: `${cat.id}_${sub.slug}`,
                   name: `${sub.name} (${sub.count})`,
                   rawSubName: sub.name,
-                  image: sub.image || cat.image || ASSET_IMAGES.wirelessMic,
+                  image: sub.image || cat.image || firstProductThumb,
                   categoryId: cat.id,
+                  query: sub.name,
+                }))
+            : [
+                {
+                  id: cat.id,
+                  name: `${cat.name} (${cat.productCount ?? 0})`,
+                  rawSubName: '',
+                  image: cat.image || firstProductThumb,
+                  categoryId: cat.id,
+                  query: '',
+                },
+              ],
+      }));
+    }
+
+    const activeCat = nonEmptyCategories.find((c) => c.id === activeTabId);
+    if (activeCat) {
+      const validSubs = (activeCat.subCategories || []).filter((s) => s.count > 0);
+      return [
+        {
+          groupTitle: `${activeCat.name} Sub-Categories (${validSubs.length})`,
+          categoryId: activeCat.id,
+          items:
+            validSubs.length > 0
+              ? validSubs.map((sub) => ({
+                  id: `${activeCat.id}_${sub.slug}`,
+                  name: `${sub.name} (${sub.count})`,
+                  rawSubName: sub.name,
+                  image: sub.image || activeCat.image || firstProductThumb,
+                  categoryId: activeCat.id,
                   query: sub.name,
                 }))
               : [
                   {
-                    id: cat.id,
-                    name: `${cat.name} (${cat.productCount ?? 0})`,
+                    id: activeCat.id,
+                    name: `${activeCat.name} (${activeCat.productCount ?? 0})`,
                     rawSubName: '',
-                    image: cat.image || ASSET_IMAGES.wirelessMic,
-                    categoryId: cat.id,
+                    image: activeCat.image || firstProductThumb,
+                    categoryId: activeCat.id,
                     query: '',
                   },
                 ],
-        }));
-      }
-      return CATEGORY_SUBCATEGORIES.popular;
-    }
-
-    const activeCat = categories.find((c) => c.id === activeTabId);
-    if (activeCat && activeCat.subCategories && activeCat.subCategories.length > 0) {
-      return [
-        {
-          groupTitle: `${activeCat.name} Sub-Categories (${activeCat.subCategories.length})`,
-          items: activeCat.subCategories.map((sub) => ({
-            id: `${activeCat.id}_${sub.slug}`,
-            name: `${sub.name} (${sub.count})`,
-            rawSubName: sub.name,
-            image: sub.image || activeCat.image || ASSET_IMAGES.wirelessMic,
-            categoryId: activeCat.id,
-            query: sub.name,
-          })),
         },
       ];
     }
 
-    return CATEGORY_SUBCATEGORIES[activeTabId] || CATEGORY_SUBCATEGORIES.popular;
-  }, [activeTabId, categories]);
+    return [];
+  }, [activeTabId, nonEmptyCategories, firstProductThumb]);
 
   return (
     <div className="bg-white min-h-[calc(100vh-7rem)] flex flex-col">
-      {/* Top Categories Header Bar (Matches Video 0:28: "CATEGORIES" + Search + Heart + Cart) */}
+      {/* Top Categories Header Bar */}
       <div className="bg-white border-b border-slate-200 px-3 sm:px-6 lg:px-8 h-12 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <h1 className="text-sm sm:text-base font-extrabold tracking-wide uppercase text-slate-900">
             {t('CATEGORIES', 'सभी कैटेगरी')}
           </h1>
           <span className="hidden sm:inline-block rounded-full bg-[#FDF2F8] px-2.5 py-0.5 text-[11px] font-bold text-[#9F2089]">
-            {categories.length} Categories · {products.length} Products
+            {nonEmptyCategories.length} Categories · {products.length} Products
           </span>
         </div>
 
@@ -160,7 +188,7 @@ export function CategoriesPage() {
         </div>
       </div>
 
-      {/* SPLIT-PANE CATEGORY BROWSER (Video 0:27 - 0:58) */}
+      {/* SPLIT-PANE CATEGORY BROWSER */}
       <div className="max-w-7xl mx-auto w-full flex-1 flex overflow-hidden">
         {/* Left Scrollable Category Sidebar */}
         <aside className="w-24 sm:w-48 md:w-60 shrink-0 bg-[#F4F5F7] border-r border-slate-200 overflow-y-auto max-h-[calc(100vh-8.5rem)] no-scrollbar">
@@ -177,7 +205,6 @@ export function CategoriesPage() {
                     : 'text-slate-600 font-medium hover:bg-white/60'
                 }`}
               >
-                {/* Left vertical active bar (matches video) */}
                 {isActive && (
                   <span className="absolute left-0 inset-y-1.5 w-1 rounded-r-full bg-[#9F2089]" />
                 )}
@@ -227,7 +254,7 @@ export function CategoriesPage() {
           <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                {activeTabId === 'popular' ? 'ALL DEPARTMENTS' : 'PARENT CATEGORY'}
+                {activeTabId === 'all' ? 'ALL DEPARTMENTS' : 'PARENT CATEGORY'}
               </p>
               <h2 className="text-base sm:text-xl font-extrabold text-slate-900">
                 {activeCategoryMeta?.name}{' '}
@@ -239,26 +266,36 @@ export function CategoriesPage() {
 
             <Link
               to={
-                activeTabId === 'popular'
+                activeTabId === 'all'
                   ? '/shop'
                   : `/shop?category=${encodeURIComponent(activeTabId)}`
               }
               className="inline-flex items-center gap-1 rounded-lg bg-[#FDF2F8] px-3 py-1.5 text-xs font-bold text-[#9F2089] hover:bg-[#FCE7F3]"
             >
-              {t('View All', 'सभी देखें')}
+              {t('View All Products', 'सभी प्रोडक्ट्स देखें')}
               <ChevronRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
-          {/* Subcategory Groups (3-column circular items on mobile, 4-5 on desktop matching Video 0:30 - 0:58) */}
+          {/* Subcategory Groups */}
           <div className="space-y-6">
             {subcategoryGroups.map((group) => (
               <div key={group.groupTitle}>
-                <h3 className="text-xs sm:text-sm font-bold text-slate-800 mb-3">
-                  {group.groupTitle}
-                </h3>
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-xs sm:text-sm font-bold text-slate-800">
+                    {group.groupTitle}
+                  </h3>
+                  {group.categoryId && (
+                    <Link
+                      to={`/shop?category=${encodeURIComponent(group.categoryId)}`}
+                      className="text-xs font-bold text-[#9F2089] hover:underline"
+                    >
+                      View All →
+                    </Link>
+                  )}
+                </div>
                 <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-x-3 gap-y-4">
-                  {group.items.map((sub: any) => {
+                  {group.items.map((sub) => {
                     const subParam = sub.rawSubName !== undefined ? sub.rawSubName : sub.query;
                     const targetUrl = sub.categoryId
                       ? `/shop?category=${encodeURIComponent(sub.categoryId)}${
@@ -303,13 +340,13 @@ export function CategoriesPage() {
                   Zeenkart Lowest Price Guarantee
                 </p>
                 <p className="text-[11px] text-slate-600">
-                  7 Days Easy Return · Free Delivery · Cash on Delivery
+                  7 Days Easy Return · Free Delivery · 100% Secure Online Checkout
                 </p>
               </div>
             </div>
             <Link
               to={
-                activeTabId === 'popular'
+                activeTabId === 'all'
                   ? '/shop'
                   : `/shop?category=${encodeURIComponent(activeTabId)}`
               }

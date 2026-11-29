@@ -98,12 +98,16 @@ export function normalizeRawJsonProduct(raw: RawJsonProduct, index: number): Pro
   const rawSlug = String(raw.slug || '').trim();
   const slug = rawSlug || `${slugify(name)}-${id.slice(-6)}` || id;
 
-  const rawParentCat = String(raw.parentCategory || raw.categoryName || raw.category || 'General').trim();
-  const rawSubCat = String(raw.category || raw.categoryName || raw.parentCategory || 'General').trim();
+  const rawParentCat = String(raw.parentCategory || raw.categoryName || raw.category || 'General')
+    .trim()
+    .replace(/\s+/g, ' ');
+  const rawSubCat = String(raw.category || raw.categoryName || raw.parentCategory || 'General')
+    .trim()
+    .replace(/\s+/g, ' ');
 
-  const parentCategory = formatCategoryLabel(rawParentCat);
-  const category = formatCategoryLabel(rawSubCat);
-  const categoryId = slugify(parentCategory) || 'general';
+  const parentCategory = formatCategoryLabel(rawParentCat.toLowerCase());
+  const category = formatCategoryLabel(rawSubCat.toLowerCase());
+  const categoryId = slugify(rawParentCat.toLowerCase()) || 'general';
 
   const sellingPriceNum = Number(raw.sellingPrice ?? raw.salePrice ?? raw.regularPrice ?? raw.price ?? 0);
   const regularPriceNum = Number(raw.regularPrice ?? raw.price ?? raw.sellingPrice ?? raw.salePrice ?? 0);
@@ -270,11 +274,19 @@ export function buildDynamicCategoriesFromProducts(products: Product[]): Categor
   >();
 
   for (const p of products) {
-    const parentName = formatCategoryLabel(p.parentCategory || p.categoryName || 'General');
-    const parentSlug = slugify(parentName) || 'general';
-    const subName = formatCategoryLabel(p.category || p.categoryName || parentName);
-    const subSlug = slugify(subName) || parentSlug;
-    const firstImage = p.images?.[0] || '';
+    const rawParent = String(p.parentCategory || p.categoryName || 'General')
+      .trim()
+      .replace(/\s+/g, ' ');
+    if (!rawParent) continue;
+    const parentSlug = slugify(rawParent.toLowerCase()) || 'general';
+    const parentName = formatCategoryLabel(rawParent.toLowerCase());
+
+    const rawSub = String(p.category || p.categoryName || parentName)
+      .trim()
+      .replace(/\s+/g, ' ');
+    const subSlug = slugify(rawSub.toLowerCase()) || parentSlug;
+    const subName = formatCategoryLabel(rawSub.toLowerCase());
+    const firstImage = (p.images?.[0] || '').trim();
 
     let entry = parentMap.get(parentSlug);
     if (!entry) {
@@ -311,11 +323,12 @@ export function buildDynamicCategoriesFromProducts(products: Product[]): Categor
   }
 
   return Array.from(parentMap.values())
+    .filter((entry) => entry.count > 0)
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
     .map((entry, idx) => {
-      const subCategories: SubCategoryMeta[] = Array.from(entry.subMap.values()).sort(
-        (a, b) => b.count - a.count || a.name.localeCompare(b.name)
-      );
+      const subCategories: SubCategoryMeta[] = Array.from(entry.subMap.values())
+        .filter((s) => s.count > 0)
+        .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
       return {
         id: entry.id,
         name: entry.name,

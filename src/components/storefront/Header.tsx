@@ -623,12 +623,12 @@ export function Header() {
       >
         <div className="max-w-7xl mx-auto px-6 lg:px-8 h-10 flex items-center justify-between gap-4 overflow-x-auto no-scrollbar">
           <Link
-            to="/categories"
+            to="/shop"
             onMouseEnter={() => setActiveMegaCatId(null)}
             className="inline-flex items-center gap-1 text-xs font-bold text-[#9F2089] hover:text-[#7A1668] whitespace-nowrap shrink-0"
           >
             <Grid2X2 className="w-3.5 h-3.5" />
-            {t('All 18 Categories', 'सभी 18 कैटेगरी')}
+            {t(`All Products (${products.length})`, `सभी प्रोडक्ट्स (${products.length})`)}
           </Link>
           {categories.slice(0, 10).map((cat) => {
             const isOpen = activeMegaCatId === cat.id;
@@ -644,7 +644,12 @@ export function Header() {
                     : 'border-transparent text-slate-700 hover:text-[#9F2089]'
                 }`}
               >
-                {cat.name}
+                <span>{cat.name}</span>
+                {cat.productCount !== undefined && (
+                  <span className="text-[10px] text-slate-400 tabular-nums">
+                    ({cat.productCount})
+                  </span>
+                )}
                 <ChevronDown className="w-3 h-3 opacity-60" />
               </Link>
             );
@@ -654,32 +659,53 @@ export function Header() {
         {/* Category Mega-Dropdown */}
         {activeMegaCategory && (
           <div className="absolute left-0 right-0 top-full bg-white border-b border-slate-200 shadow-xl z-40">
-            <div className="max-w-7xl mx-auto px-8 py-5 grid grid-cols-12 gap-6 items-center">
-              <div className="col-span-4 space-y-2 pr-4 border-r border-slate-100">
-                <p className="text-xs font-bold text-[#9F2089]">Zeenkart Department</p>
-                <h3 className="text-lg font-bold text-slate-900">{activeMegaCategory.name}</h3>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  {activeMegaCategory.description}
-                </p>
+            <div className="max-w-7xl mx-auto px-8 py-5 grid grid-cols-12 gap-6 items-start">
+              <div className="col-span-5 space-y-2.5 pr-4 border-r border-slate-100">
+                <p className="text-xs font-bold text-[#9F2089]">Parent Category</p>
+                <h3 className="text-lg font-bold text-slate-900">
+                  {activeMegaCategory.name}{' '}
+                  <span className="text-sm font-semibold text-slate-400 tabular-nums">
+                    ({activeMegaCategory.productCount ?? 0})
+                  </span>
+                </h3>
+                {activeMegaCategory.subCategories && activeMegaCategory.subCategories.length > 0 && (
+                  <div className="pt-1">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                      Sub-Categories
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {activeMegaCategory.subCategories.slice(0, 12).map((sub) => (
+                        <Link
+                          key={sub.slug}
+                          to={`/shop?category=${encodeURIComponent(activeMegaCategory.id)}&sub=${encodeURIComponent(sub.name)}`}
+                          onClick={() => setActiveMegaCatId(null)}
+                          className="px-2.5 py-1 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg hover:border-[#9F2089] hover:text-[#9F2089]"
+                        >
+                          {sub.name} ({sub.count})
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div className="pt-2 flex flex-wrap gap-2">
                   <Link
                     to={`/shop?category=${encodeURIComponent(activeMegaCategory.id)}`}
                     onClick={() => setActiveMegaCatId(null)}
                     className="px-3.5 py-2 bg-[#9F2089] text-white text-xs font-bold rounded-lg hover:bg-[#7A1668]"
                   >
-                    View All {activeMegaCategory.name}
+                    View All {activeMegaCategory.name} ({activeMegaCategory.productCount ?? 0})
                   </Link>
                   <Link
                     to={`/categories?cat=${encodeURIComponent(activeMegaCategory.id)}`}
                     onClick={() => setActiveMegaCatId(null)}
                     className="px-3.5 py-2 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg hover:border-[#9F2089]"
                   >
-                    Subcategories
+                    Browse All Categories
                   </Link>
                 </div>
               </div>
 
-              <div className="col-span-8">
+              <div className="col-span-7">
                 {megaProducts.length > 0 ? (
                   <div className="grid grid-cols-3 gap-4">
                     {megaProducts.map((p) => (
@@ -692,6 +718,7 @@ export function Header() {
                         <SafeImage
                           src={p.images[0]}
                           alt={p.name}
+                          loading="lazy"
                           optimizeWidth={160}
                           className="w-14 h-14 rounded-lg object-cover bg-white shrink-0"
                         />
@@ -700,7 +727,7 @@ export function Header() {
                             {p.name}
                           </p>
                           <p className="text-xs font-bold text-[#9F2089] tabular-nums mt-1">
-                            {formatCurrency(p.salePrice, settings.currencySymbol)}
+                            {formatCurrency(p.sellingPrice ?? p.salePrice, settings.currencySymbol)}
                           </p>
                         </div>
                       </Link>
@@ -778,11 +805,13 @@ export function Header() {
                 </p>
                 {[
                   { label: 'Home', to: '/' },
-                  { label: 'All 18 Categories (Split View)', to: '/categories' },
+                  { label: `All Products (${products.length})`, to: '/shop' },
+                  { label: `All Categories (${categories.length})`, to: '/categories' },
                   { label: 'My Orders & Feedback', to: '/orders' },
                   { label: 'Zeenkart Wallet & UPI Details', to: '/wallet' },
                   { label: 'My Account & Settings', to: '/account' },
                   { label: `Wishlisted Products (${wishlistIds.length})`, to: '/wishlist' },
+                  { label: 'Terms & Conditions (नियम एवं शर्तें)', to: '/terms' },
                   { label: 'Help Centre & Policies', to: '/policy/help' },
                 ].map((link) => (
                   <Link
@@ -818,16 +847,19 @@ export function Header() {
 
               <div className="space-y-1 pt-3 border-t border-slate-100">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-2 mb-1">
-                  18 Shopping Departments
+                  Parent Categories ({categories.length})
                 </p>
                 {categories.map((cat) => (
                   <Link
                     key={cat.id}
                     to={`/shop?category=${encodeURIComponent(cat.id)}`}
                     onClick={() => setMobileMenuOpen(false)}
-                    className="block px-3 py-1.5 text-xs font-medium text-slate-700 hover:text-[#9F2089] hover:bg-slate-50 rounded-lg"
+                    className="flex items-center justify-between px-3 py-1.5 text-xs font-medium text-slate-700 hover:text-[#9F2089] hover:bg-slate-50 rounded-lg"
                   >
-                    {cat.name}
+                    <span className="truncate">{cat.name}</span>
+                    <span className="text-[11px] text-slate-400 tabular-nums">
+                      ({cat.productCount ?? 0})
+                    </span>
                   </Link>
                 ))}
               </div>

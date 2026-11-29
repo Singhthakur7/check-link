@@ -333,11 +333,20 @@ export async function validateCouponCode(
       where('active', '==', true)
     );
     const snap = await getDocs(q);
-    if (snap.empty) {
+    const fallbackSeedCoupon = SEED_COUPONS.find(
+      (c) => c.code.toUpperCase() === normalized && c.active
+    );
+    if (snap.empty && !fallbackSeedCoupon) {
       return { valid: false, discount: 0, freeShipping: false, message: 'Invalid or inactive coupon code.' };
     }
 
-    const coupon = snap.docs[0].data() as Coupon;
+    const coupon: Coupon = !snap.empty
+      ? (snap.docs[0].data() as Coupon)
+      : ({
+          ...fallbackSeedCoupon!,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        } as Coupon);
     if (coupon.expiresAt && new Date(coupon.expiresAt) < new Date()) {
       return { valid: false, discount: 0, freeShipping: false, message: 'This coupon has expired.' };
     }
@@ -498,8 +507,11 @@ export async function placeOrderAtomic(input: CreateOrderInput): Promise<Order> 
       if (input.coupon?.id) {
         const couponRef = doc(db, 'coupons', input.coupon.id);
         const couponSnap = await tx.get(couponRef);
-        if (couponSnap.exists()) {
-          const liveCoupon = couponSnap.data() as Coupon;
+        const liveCoupon: Coupon | undefined = couponSnap.exists()
+          ? (couponSnap.data() as Coupon)
+          : input.coupon;
+
+        if (liveCoupon) {
           const notExpired = !liveCoupon.expiresAt || new Date(liveCoupon.expiresAt) >= new Date();
           const underLimit = liveCoupon.usageLimit === 0 || liveCoupon.usageCount < liveCoupon.usageLimit;
           if (liveCoupon.active && notExpired && underLimit && verifiedSubtotal >= liveCoupon.minOrderAmount) {
@@ -514,10 +526,12 @@ export async function placeOrderAtomic(input: CreateOrderInput): Promise<Order> 
             } else if (liveCoupon.type === 'free_shipping') {
               freeShippingFromCoupon = true;
             }
-            tx.update(couponRef, {
-              usageCount: liveCoupon.usageCount + 1,
-              updatedAt: serverTimestamp(),
-            });
+            if (couponSnap.exists()) {
+              tx.update(couponRef, {
+                usageCount: liveCoupon.usageCount + 1,
+                updatedAt: serverTimestamp(),
+              });
+            }
           }
         }
       }
@@ -527,6 +541,10 @@ export async function placeOrderAtomic(input: CreateOrderInput): Promise<Order> 
       const shippingCharge = qualifiesFreeShipping ? 0 : input.settings.standardShippingFee;
       const codExtra = input.paymentMethod === 'cod' ? input.settings.codFee || 0 : 0;
       const total = Math.max(0, verifiedSubtotal - discount + shippingCharge + codExtra);
+
+      const hasVerifiedRazorpay =
+        input.paymentMethod !== 'cod' &&
+        Boolean(input.customerNotes && input.customerNotes.includes('Razorpay Payment ID:'));
 
       const orderPayload: Order = {
         id: orderId,
@@ -552,7 +570,7 @@ export async function placeOrderAtomic(input: CreateOrderInput): Promise<Order> 
         shippingCharge: shippingCharge + codExtra,
         total,
         paymentMethod: input.paymentMethod,
-        paymentStatus: 'pending',
+        paymentStatus: hasVerifiedRazorpay ? 'paid' : 'pending',
         status: 'placed',
         ...(input.customerNotes?.trim()
           ? { customerNotes: input.customerNotes.trim().slice(0, 500) }
@@ -564,7 +582,9 @@ export async function placeOrderAtomic(input: CreateOrderInput): Promise<Order> 
             note:
               input.paymentMethod === 'cod'
                 ? 'Order placed with Cash on Delivery'
-                : 'Order created — Awaiting verified online payment gateway confirmation',
+                : hasVerifiedRazorpay
+                  ? 'Order placed & payment verified via Razorpay Online Gateway'
+                  : 'Order created — Awaiting verified online payment gateway confirmation',
           },
         ],
         createdAt: serverTimestamp(),

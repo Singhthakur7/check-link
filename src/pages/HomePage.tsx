@@ -271,7 +271,7 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 2. DARK PLUM LOW-PRICE FLASH SHOWCASE STRIP (Video 0:17 - 0:23: ₹240, ₹113, ₹109, ₹487, ₹389...) */}
+      {/* 2. DARK PLUM LOW-PRICE FLASH SHOWCASE STRIP (Video 0:17 - 0:23) */}
       <section className="bg-[#230820] text-white py-3 px-3 border-b border-[#9F2089]/30">
         <div className="max-w-7xl mx-auto">
           <div className="flex items-center justify-between mb-2">
@@ -281,7 +281,7 @@ export function HomePage() {
                 {t('Maha Price Drops', 'महा प्राइस ड्रॉप')}
               </span>
               <span className="text-xs font-bold text-pink-100">
-                {t('Direct Factory Deals Starting ₹109', 'सीधे फैक्ट्री से ₹109 से शुरू')}
+                {t('Direct Factory Deals & Lowest Prices', 'सीधे फैक्ट्री से सबसे कम कीमत')}
               </span>
             </div>
             <Link
@@ -293,7 +293,19 @@ export function HomePage() {
           </div>
 
           <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
-            {FLASH_LOW_PRICE_DEALS.map((deal) => (
+            {(products.length > 0
+              ? [...products]
+                  .sort((a, b) => (a.sellingPrice ?? a.salePrice) - (b.sellingPrice ?? b.salePrice))
+                  .slice(0, 10)
+                  .map((p) => ({
+                    id: p.id,
+                    title: p.category || p.name,
+                    price: p.sellingPrice ?? p.salePrice,
+                    image: p.images?.[0] || '',
+                    link: `/product/${p.slug}`,
+                  }))
+              : FLASH_LOW_PRICE_DEALS
+            ).map((deal) => (
               <Link
                 key={deal.id}
                 to={deal.link}
@@ -303,12 +315,13 @@ export function HomePage() {
                   <SafeImage
                     src={deal.image}
                     alt={deal.title}
+                    loading="lazy"
                     optimizeWidth={240}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                   />
                 </div>
                 <span className="-mt-2.5 relative z-10 rounded-md bg-gradient-to-r from-[#9F2089] to-[#C026D3] px-2 py-0.5 text-xs font-extrabold text-white shadow-sm tabular-nums border border-pink-300/40">
-                  ₹{deal.price}
+                  {formatCurrency(deal.price, settings.currencySymbol)}
                 </span>
                 <p className="mt-1 text-[10px] font-medium text-pink-100 truncate w-full text-center">
                   {deal.title}

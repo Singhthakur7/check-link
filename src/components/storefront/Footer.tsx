@@ -134,12 +134,17 @@ export function Footer() {
             <h3 className="text-sm font-bold text-white mb-3.5">Legal &amp; Policies</h3>
             <ul className="space-y-2 text-xs mb-4">
               <li>
+                <Link to="/terms" className="text-amber-300 font-bold hover:text-white hover:underline transition-colors">
+                  Terms &amp; Conditions (नियम एवं शर्तें)
+                </Link>
+              </li>
+              <li>
                 <Link to="/policy/returns" className="text-pink-100/75 hover:text-white transition-colors">
                   7-Day Return Policy
                 </Link>
               </li>
               <li>
-                <Link to="/policy/refunds" className="text-pink-100/75 hover:text-white transition-colors">
+                <Link to="/policy/returns" className="text-pink-100/75 hover:text-white transition-colors">
                   24hr Refund Policy
                 </Link>
               </li>
@@ -154,8 +159,8 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link to="/policy/terms" className="text-pink-100/75 hover:text-white transition-colors">
-                  Terms &amp; Conditions
+                <Link to="/policy/about" className="text-pink-100/75 hover:text-white transition-colors">
+                  About Zeenkart
                 </Link>
               </li>
             </ul>
@@ -163,7 +168,17 @@ export function Footer() {
         </div>
 
         <div className="mt-8 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-pink-200/70">
-          <p>© {new Date().getFullYear()} Zeenkart Commerce. All rights reserved.</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p>© {new Date().getFullYear()} Zeenkart Commerce. All rights reserved.</p>
+            <span>•</span>
+            <Link to="/terms" className="text-amber-300 font-bold hover:underline">
+              Terms &amp; Conditions
+            </Link>
+            <span>•</span>
+            <Link to="/policy/privacy" className="hover:text-white hover:underline">
+              Privacy Policy
+            </Link>
+          </div>
           <p className="inline-flex items-center gap-1 font-semibold text-white">
             Made with <Heart className="w-3.5 h-3.5 fill-rose-500 text-rose-500" /> for Bharat 🇮🇳 ·
             App Version 30.1 (883)

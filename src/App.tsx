@@ -99,6 +99,8 @@ export default function App() {
                   <Route path="/login" element={<LoginPage />} />
                   <Route path="/signup" element={<SignupPage />} />
                   <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                  <Route path="/terms" element={<PolicyPage defaultType="terms" />} />
+                  <Route path="/terms-and-conditions" element={<PolicyPage defaultType="terms" />} />
                   <Route path="/policy/:type" element={<PolicyPage />} />
                 </Route>
 

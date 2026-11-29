@@ -960,6 +960,18 @@ export function CheckoutPage() {
             <ShieldCheck className="w-3.5 h-3.5 text-[#038D63]" />
             Razorpay 256-bit SSL encryption &amp; 7-Day Easy Returns guaranteed
           </p>
+
+          <p className="text-center text-[11px] text-[#64748B] leading-relaxed">
+            By placing your order, you agree to Zeenkart&apos;s{' '}
+            <Link to="/terms" className="font-bold text-[#0F766E] hover:underline">
+              Terms &amp; Conditions
+            </Link>{' '}
+            and{' '}
+            <Link to="/policy/returns" className="font-bold text-[#9F2089] hover:underline">
+              7-Day Return Policy
+            </Link>
+            . Official GST Bill PDF is generated automatically upon order confirmation.
+          </p>
         </aside>
       </form>
     </div>

@@ -1164,13 +1164,26 @@ export function AccountPage() {
             </button>
 
             <Link
-              to="/policy/terms"
+              to="/terms"
+              className="flex items-center justify-between px-4 py-3.5 hover:bg-slate-50"
+            >
+              <div className="flex items-center gap-3">
+                <Shield className="w-5 h-5 text-[#0F766E]" />
+                <span className="text-sm font-medium text-slate-800">
+                  {t('Terms & Conditions', 'नियम एवं शर्तें (Terms & Conditions)')}
+                </span>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            </Link>
+
+            <Link
+              to="/policy/returns"
               className="flex items-center justify-between px-4 py-3.5 hover:bg-slate-50"
             >
               <div className="flex items-center gap-3">
                 <FileText className="w-5 h-5 text-slate-500" />
                 <span className="text-sm font-medium text-slate-800">
-                  {t('Legal and Policies', 'कानूनी और नीतियां')}
+                  {t('Legal, Return & Privacy Policies', 'कानूनी और रिटर्न नीतियां')}
                 </span>
               </div>
               <ChevronRight className="w-4 h-4 text-slate-400" />

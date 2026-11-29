@@ -1,7 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { CheckCircle2, Printer, Search, Truck } from 'lucide-react';
+import { CheckCircle2, Download, FileText, Search, Truck } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
+import {
+  downloadOrderInvoicePdf,
+  TaxInvoiceModal,
+} from '../components/storefront/TaxInvoiceModal';
 import {
   EmptyState,
   getOrderStatusLabel,
@@ -10,6 +14,7 @@ import {
 } from '../components/ui/CommonUI';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
+import { useToast } from '../context/ToastContext';
 import { db } from '../firebase/config';
 import { useDocumentSeo } from '../hooks/useDocumentTitle';
 import { subscribeCustomerOrders } from '../services/storeService';
@@ -21,18 +26,21 @@ export function OrderTrackingPage() {
   const location = useLocation();
   const { user } = useAuth();
   const { settings } = useStore();
+  const { showToast } = useToast();
 
   const initialOrder = (location.state as { order?: Order } | null)?.order || null;
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(initialOrder);
   const [userOrders, setUserOrders] = useState<Order[]>([]);
   const [searchCode, setSearchCode] = useState('');
   const [notFoundMsg, setNotFoundMsg] = useState('');
+  const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   useDocumentSeo({
     title: orderId
-      ? `Order Confirmation & Tracking — ${settings.storeName}`
-      : `Track Order — ${settings.storeName}`,
-    description: 'Track your Zeenkart shipment live from order placement to doorstep delivery.',
+      ? `Order Confirmation & Tax Invoice — ${settings.storeName}`
+      : `Track Order & Download Bill — ${settings.storeName}`,
+    description: 'Track your Zeenkart shipment live and download your official GST Tax Invoice PDF.',
   });
 
   // Subscribe to specific orderId in real time if present
@@ -79,6 +87,18 @@ export function OrderTrackingPage() {
     }
   };
 
+  const handleDirectDownloadPdf = async (order: Order) => {
+    setDownloadingPdf(true);
+    try {
+      await downloadOrderInvoicePdf(order, settings);
+      showToast(`Tax Invoice PDF downloaded for Order ${order.orderNumber}`, 'success');
+    } catch {
+      showToast('Could not generate PDF bill right now.', 'error');
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-10 space-y-7">
       {orderId && selectedOrder && (
@@ -90,19 +110,30 @@ export function OrderTrackingPage() {
                 Order #{selectedOrder.orderNumber} Confirmed
               </h1>
               <p className="text-sm text-[#1F2937] mt-0.5">
-                Current status: <strong>{getOrderStatusLabel(selectedOrder.status)}</strong>. Live
-                dispatch updates from Zeenkart appear here automatically.
+                Current status: <strong>{getOrderStatusLabel(selectedOrder.status)}</strong>. Your
+                official Zeenkart GST Tax Invoice / Bill is ready to view or download as PDF.
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-[#0F766E] text-[#0F766E] text-xs font-semibold rounded-lg hover:bg-[#D1FAE5]/40 shrink-0"
-          >
-            <Printer className="w-4 h-4" />
-            Print Receipt
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleDirectDownloadPdf(selectedOrder)}
+              disabled={downloadingPdf}
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0F766E] text-white text-xs font-bold rounded-xl hover:bg-[#115E59] shadow-2xs disabled:opacity-60"
+            >
+              <Download className="w-4 h-4" />
+              {downloadingPdf ? 'Downloading PDF...' : 'Download Bill (PDF)'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setInvoiceModalOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-[#0F766E] text-[#0F766E] text-xs font-bold rounded-xl hover:bg-[#D1FAE5]/40"
+            >
+              <FileText className="w-4 h-4" />
+              View GST Bill
+            </button>
+          </div>
         </div>
       )}
 
@@ -110,13 +141,13 @@ export function OrderTrackingPage() {
         <div className="border border-[#E5E7EB] rounded-2xl bg-white p-5 sm:p-7">
           <h1 className="text-2xl sm:text-3xl font-bold text-[#1F2937]">Track Your Order</h1>
           <p className="text-sm text-[#64748B] mt-1">
-            Enter your Zeenkart Order ID to check live dispatch status and courier tracking details.
+            Enter your Zeenkart Order ID to check live dispatch status and download your GST Tax Invoice PDF.
           </p>
 
           {!user ? (
             <div className="mt-5 p-4 rounded-xl bg-[#FFFDF7] border border-[#E5E7EB] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <p className="text-sm text-[#1F2937]">
-                Sign in to securely view your personal order timeline and shipping details.
+                Sign in to securely view your personal order timeline and download your GST Bill PDF.
               </p>
               <Link
                 to="/login?redirect=/track-order"
@@ -182,7 +213,7 @@ export function OrderTrackingPage() {
                 Placed on {formatDateTime(selectedOrder.createdAt)}
               </p>
             </div>
-            <div className="flex flex-wrap gap-6 text-sm">
+            <div className="flex flex-wrap items-center gap-5 text-sm">
               <div>
                 <p className="text-xs text-[#64748B]">Order Status</p>
                 <p className="font-bold text-[#0F766E]">
@@ -201,6 +232,25 @@ export function OrderTrackingPage() {
                 <p className="font-bold text-[#1F2937] tabular-nums">
                   {formatCurrency(selectedOrder.total, settings.currencySymbol)}
                 </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleDirectDownloadPdf(selectedOrder)}
+                  disabled={downloadingPdf}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F766E] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#115E59] disabled:opacity-60"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  {downloadingPdf ? 'Generating...' : 'Download Bill PDF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInvoiceModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#0F766E] bg-[#F0FDF9] px-3.5 py-2 text-xs font-bold text-[#0F766E] hover:bg-[#D1FAE5]/60"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  Tax Invoice
+                </button>
               </div>
             </div>
           </div>
@@ -322,6 +372,12 @@ export function OrderTrackingPage() {
           </div>
         )
       )}
+
+      <TaxInvoiceModal
+        order={invoiceModalOpen ? selectedOrder : null}
+        settings={settings}
+        onClose={() => setInvoiceModalOpen(false)}
+      />
     </div>
   );
 }

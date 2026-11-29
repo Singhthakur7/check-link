@@ -54,7 +54,9 @@ export function WishlistPage() {
       ) : (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
           {savedProducts.map((product) => {
-            const discount = getDiscountPercent(product.price, product.salePrice);
+            const sellingPrice = product.sellingPrice ?? product.salePrice;
+            const regularPrice = product.regularPrice ?? product.price;
+            const discount = getDiscountPercent(regularPrice, sellingPrice);
             const outOfStock = product.stock <= 0;
             return (
               <div
@@ -66,6 +68,7 @@ export function WishlistPage() {
                     <SafeImage
                       src={product.images[0]}
                       alt={product.name}
+                      loading="lazy"
                       optimizeWidth={500}
                       className="w-full h-full object-cover"
                     />
@@ -82,7 +85,9 @@ export function WishlistPage() {
 
                 <div className="p-3 sm:p-4 flex flex-col flex-1">
                   <div className="flex items-center justify-between gap-1 text-[11px] text-[#64748B]">
-                    <span className="truncate font-medium">{product.brand}</span>
+                    <span className="truncate font-medium">
+                      {product.category || product.parentCategory || product.brand}
+                    </span>
                     {product.rating && (
                       <span className="inline-flex items-center gap-0.5 bg-[#D1FAE5] text-[#115E59] font-semibold px-1.5 py-0.5 rounded">
                         {product.rating.toFixed(1)}
@@ -100,11 +105,16 @@ export function WishlistPage() {
 
                   <div className="flex items-baseline flex-wrap gap-1.5 mt-2">
                     <span className="text-sm sm:text-base font-bold text-[#1F2937] tabular-nums">
-                      {formatCurrency(product.salePrice, settings.currencySymbol)}
+                      {formatCurrency(sellingPrice, settings.currencySymbol)}
                     </span>
+                    {regularPrice > sellingPrice && (
+                      <span className="text-xs text-[#64748B] line-through tabular-nums">
+                        {formatCurrency(regularPrice, settings.currencySymbol)}
+                      </span>
+                    )}
                     {discount > 0 && (
                       <span className="text-xs font-bold text-[#E85D4F] tabular-nums">
-                        {discount}% off
+                        {discount}% OFF
                       </span>
                     )}
                   </div>

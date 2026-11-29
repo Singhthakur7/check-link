@@ -1,5 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Download, Eye, Printer, Search } from 'lucide-react';
+import { Download, Eye, FileText, Search } from 'lucide-react';
+import {
+  downloadOrderInvoicePdf,
+  TaxInvoiceModal,
+} from '../../components/storefront/TaxInvoiceModal';
 import { getOrderStatusLabel, Modal, OrderTimeline, SafeImage } from '../../components/ui/CommonUI';
 import { useToast } from '../../context/ToastContext';
 import { useDocumentSeo } from '../../hooks/useDocumentTitle';
@@ -28,6 +32,7 @@ export function AdminOrdersPage() {
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'amount_desc'>('newest');
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
 
   const [editStatus, setEditStatus] = useState<OrderStatus>('placed');
   const [editPaymentStatus, setEditPaymentStatus] = useState<PaymentStatus>('pending');
@@ -89,7 +94,7 @@ export function AdminOrdersPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#0A0A0B]">Orders</h1>
+          <h1 className="text-2xl font-bold text-[#0A0A0B]">Orders &amp; GST Invoices</h1>
           <p className="text-sm text-zinc-600 tabular-nums">
             Real-time order stream ({filtered.length} shown)
           </p>
@@ -152,7 +157,7 @@ export function AdminOrdersPage() {
                 <th className="px-4 py-3 font-semibold">Payment</th>
                 <th className="px-4 py-3 font-semibold">Status</th>
                 <th className="px-4 py-3 font-semibold text-right">Total</th>
-                <th className="px-4 py-3 font-semibold text-right">Manage</th>
+                <th className="px-4 py-3 font-semibold text-right">Manage &amp; Bill</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">
@@ -189,14 +194,31 @@ export function AdminOrdersPage() {
                       {formatCurrency(o.total, settings.currencySymbol)}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => openOrderModal(o)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 border border-zinc-300 rounded-lg text-[#0A0A0B] font-semibold hover:bg-zinc-100"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        Inspect
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            downloadOrderInvoicePdf(o, settings)
+                              .then(() =>
+                                showToast(`Bill PDF downloaded for ${o.orderNumber}`, 'success')
+                              )
+                              .catch(() => showToast('Failed to generate PDF', 'error'));
+                          }}
+                          title="Download GST Bill PDF"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#0F766E] text-white rounded-lg font-semibold hover:bg-[#115E59]"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          Bill PDF
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openOrderModal(o)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 border border-zinc-300 rounded-lg text-[#0A0A0B] font-semibold hover:bg-zinc-100"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          Inspect
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -365,15 +387,34 @@ export function AdminOrdersPage() {
                 />
               </div>
 
-              <div className="flex items-center justify-between pt-2">
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-zinc-300 rounded-lg hover:bg-zinc-50"
-                >
-                  <Printer className="w-4 h-4" />
-                  Print Order
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      downloadOrderInvoicePdf(selectedOrder, settings)
+                        .then(() =>
+                          showToast(
+                            `GST Bill PDF downloaded for ${selectedOrder.orderNumber}`,
+                            'success'
+                          )
+                        )
+                        .catch(() => showToast('Failed to generate PDF', 'error'));
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-[#0F766E] text-white rounded-lg hover:bg-[#115E59]"
+                  >
+                    <Download className="w-4 h-4" />
+                    Download Bill PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInvoiceOrder(selectedOrder)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-zinc-300 rounded-lg hover:bg-zinc-50"
+                  >
+                    <FileText className="w-4 h-4" />
+                    Preview GST Bill
+                  </button>
+                </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -395,6 +436,12 @@ export function AdminOrdersPage() {
           </div>
         )}
       </Modal>
+
+      <TaxInvoiceModal
+        order={invoiceOrder}
+        settings={settings}
+        onClose={() => setInvoiceOrder(null)}
+      />
     </div>
   );
 }

@@ -368,17 +368,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // Automatically generate parent categories from parentCategory and sub-categories from category
   const categories: Category[] = useMemo(() => {
     if (products.length > 0) {
-      return buildDynamicCategoriesFromProducts(products);
+      return buildDynamicCategoriesFromProducts(products).filter(
+        (c) => (c.productCount ?? 0) > 0
+      );
     }
-    if (dbCategories && dbCategories.length > 0) {
-      return dbCategories;
-    }
-    return SEED_CATEGORIES.map((c) => ({
-      ...c,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    }));
-  }, [products, dbCategories]);
+    return [];
+  }, [products]);
 
   const brands: Brand[] = useMemo(() => {
     if (products.length > 0) {

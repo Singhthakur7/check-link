@@ -6,8 +6,13 @@ export function formatCurrency(amount: number, symbol = '₹'): string {
 }
 
 export function getDiscountPercent(price: number, salePrice: number): number {
-  if (!price || price <= 0 || salePrice >= price) return 0;
-  return Math.round(((price - salePrice) / price) * 100);
+  const mrp = Number(price);
+  const sell = Number(salePrice);
+  if (!Number.isFinite(mrp) || !Number.isFinite(sell) || mrp <= 0 || sell < 0 || sell >= mrp) {
+    return 0;
+  }
+  const pct = Math.round(((mrp - sell) / mrp) * 100);
+  return Number.isFinite(pct) && pct > 0 ? Math.min(99, pct) : 0;
 }
 
 export function slugify(value: string): string {
