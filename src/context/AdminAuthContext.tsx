@@ -4,44 +4,36 @@ interface AdminAuthContextValue {
   adminToken: string | null;
   adminUserId: string | null;
   isAdminPortalAuthenticated: boolean;
-  isConfigured: boolean;
   statusLoading: boolean;
-  refreshPortalStatus: () => Promise<void>;
   loginAdminPortal: (userId: string, password: string) => Promise<void>;
   logoutAdminPortal: () => Promise<void>;
 }
 
 const AdminAuthContext = createContext<AdminAuthContextValue | undefined>(undefined);
 
+function extractApiErrorMessage(payload: unknown, fallback: string): string {
+  if (!payload || typeof payload !== 'object') return fallback;
+  const record = payload as Record<string, unknown>;
+  if (typeof record.error === 'string' && record.error.trim()) {
+    return record.error.trim();
+  }
+  if (record.error && typeof record.error === 'object') {
+    const nested = record.error as Record<string, unknown>;
+    if (typeof nested.message === 'string' && nested.message.trim()) {
+      return nested.message.trim();
+    }
+  }
+  if (typeof record.message === 'string' && record.message.trim()) {
+    return record.message.trim();
+  }
+  return fallback;
+}
+
 export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
   // Strictly held in React memory (never persisted to localStorage or sessionStorage)
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [adminUserId, setAdminUserId] = useState<string | null>(null);
-  const [isConfigured, setIsConfigured] = useState(true);
-  const [statusLoading, setStatusLoading] = useState(true);
-
-  const refreshPortalStatus = useCallback(async () => {
-    setStatusLoading(true);
-    try {
-      const res = await fetch('/api/admin/auth/status', {
-        method: 'GET',
-        headers: { Accept: 'application/json' },
-      });
-      if (!res.ok) {
-        throw new Error('Unable to check admin portal status');
-      }
-      const data = (await res.json()) as { configured?: boolean };
-      setIsConfigured(Boolean(data.configured));
-    } catch {
-      setIsConfigured(false);
-    } finally {
-      setStatusLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void refreshPortalStatus();
-  }, [refreshPortalStatus]);
+  const [statusLoading] = useState(false);
 
   // Periodically verify active in-memory token against server
   useEffect(() => {
@@ -82,17 +74,33 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
       },
       body: JSON.stringify({ userId: userId.trim(), password }),
     });
-    const data = (await res.json()) as {
-      token?: string;
-      userId?: string;
-      error?: string;
-    };
-    if (!res.ok || !data.token) {
-      throw new Error(data.error || 'Invalid Admin User ID or Password.');
+
+    const contentType = res.headers.get('content-type') || '';
+    let data: Record<string, unknown> = {};
+
+    if (contentType.includes('application/json')) {
+      try {
+        const parsed = await res.json();
+        if (parsed && typeof parsed === 'object') {
+          data = parsed as Record<string, unknown>;
+        }
+      } catch {
+        data = {};
+      }
     }
+
+    if (!res.ok || typeof data.token !== 'string' || !data.token) {
+      const fallback =
+        res.status === 404
+          ? 'Admin authentication service is unavailable. Please redeploy the latest build.'
+          : 'Invalid Admin User ID or Password.';
+      throw new Error(extractApiErrorMessage(data, fallback));
+    }
+
     setAdminToken(data.token);
-    setAdminUserId(data.userId || userId.trim());
-    setIsConfigured(true);
+    setAdminUserId(
+      typeof data.userId === 'string' && data.userId.trim() ? data.userId.trim() : userId.trim()
+    );
   }, []);
 
   const logoutAdminPortal = useCallback(async () => {
@@ -120,9 +128,7 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
         adminToken,
         adminUserId,
         isAdminPortalAuthenticated: Boolean(adminToken && adminUserId),
-        isConfigured,
         statusLoading,
-        refreshPortalStatus,
         loginAdminPortal,
         logoutAdminPortal,
       }}

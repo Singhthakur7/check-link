@@ -12,9 +12,20 @@ const ROOT_DIR = process.cwd();
 const BOOTSTRAPPED_ADMIN_EMAIL = 'shriyanshsingh7581@gmail.com';
 
 // --- Secure Single-Account Admin Portal Authentication ---
-// Session signing key uses env secret or an ephemeral in-memory random 32-byte key (never written to disk)
-const ADMIN_SESSION_SECRET =
-  (process.env.ADMIN_SESSION_SECRET || '').trim() || crypto.randomBytes(32).toString('hex');
+// Session signing key uses env secret, HMAC-derived from ADMIN_PASSWORD, or ephemeral in-memory random bytes
+const EPHEMERAL_FALLBACK_SECRET = crypto.randomBytes(32).toString('hex');
+function getAdminSessionSecret(): string {
+  const explicitSecret = (process.env.ADMIN_SESSION_SECRET || '').trim();
+  if (explicitSecret) return explicitSecret;
+  const envPassword = (process.env.ADMIN_PASSWORD || '').trim();
+  if (envPassword) {
+    return crypto
+      .createHmac('sha256', 'zeenkart-admin-session-key-v1')
+      .update(envPassword)
+      .digest('hex');
+  }
+  return EPHEMERAL_FALLBACK_SECRET;
+}
 const ADMIN_TOKEN_TTL_MS = 8 * 60 * 60 * 1000; // 8 hours
 const DEFAULT_ADMIN_USER_ID = 'zeenkart_admin';
 
@@ -84,7 +95,7 @@ function issueAdminPortalToken(userId: string): { token: string; expiresAt: numb
   };
   const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
   const sigB64 = crypto
-    .createHmac('sha256', ADMIN_SESSION_SECRET)
+    .createHmac('sha256', getAdminSessionSecret())
     .update(payloadB64)
     .digest('base64url');
   return { token: `${payloadB64}.${sigB64}`, expiresAt };
@@ -98,7 +109,7 @@ function verifyAdminPortalToken(token: string): { userId: string; expiresAt: num
   if (!payloadB64 || !sigB64) return null;
 
   const expectedSig = crypto
-    .createHmac('sha256', ADMIN_SESSION_SECRET)
+    .createHmac('sha256', getAdminSessionSecret())
     .update(payloadB64)
     .digest('base64url');
 
@@ -306,12 +317,14 @@ async function startServer() {
 
   // Admin Portal Auth Status (never exposes userId, password, or hashes)
   app.get('/api/admin/auth/status', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const envCreds = getEnvAdminCredentials();
     res.json({ configured: Boolean(envCreds) });
   });
 
   // Single-Account Server-Verified Admin Portal Login (No public create/setup route)
   app.post('/api/admin/auth/login', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const ip = getClientIp(req);
     const rate = checkAdminLoginRateLimit(ip);
     if (!rate.allowed) {

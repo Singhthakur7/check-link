@@ -4,7 +4,6 @@ import {
   AlertCircle,
   Eye,
   EyeOff,
-  Info,
   Lock,
   ShieldCheck,
   UserCheck,
@@ -15,12 +14,7 @@ import { useToast } from '../../context/ToastContext';
 import { useDocumentSeo } from '../../hooks/useDocumentTitle';
 
 export function AdminLoginPage() {
-  const {
-    isAdminPortalAuthenticated,
-    isConfigured,
-    statusLoading,
-    loginAdminPortal,
-  } = useAdminAuth();
+  const { isAdminPortalAuthenticated, loginAdminPortal } = useAdminAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -89,7 +83,7 @@ export function AdminLoginPage() {
           </div>
         </div>
 
-        {/* Login-Only Card (Single Admin User ID & Password — No Account Creation Option) */}
+        {/* Clean Single-Account Admin Sign In Card */}
         <div className="bg-white rounded-2xl shadow-2xl border border-slate-200/80 overflow-hidden">
           <div className="bg-[#115E59] px-6 py-5 text-white flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
@@ -98,24 +92,12 @@ export function AdminLoginPage() {
             <div>
               <h1 className="text-lg font-bold leading-snug">Admin Panel Sign In</h1>
               <p className="text-xs text-emerald-100/85 mt-0.5">
-                Enter your fixed Admin User ID and Password to continue
+                Enter your Admin User ID and Password to continue
               </p>
             </div>
           </div>
 
           <div className="p-6 sm:p-7">
-            {!statusLoading && !isConfigured && (
-              <div className="mb-5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-900 leading-relaxed">
-                <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
-                <span>
-                  Admin password is not saved in Secrets yet. Add{' '}
-                  <code className="font-mono font-semibold">ADMIN_PASSWORD</code> (and optional{' '}
-                  <code className="font-mono font-semibold">ADMIN_USER_ID</code>) in{' '}
-                  <strong>Settings → Secrets</strong> to activate your single Admin login.
-                </span>
-              </div>
-            )}
-
             {error && (
               <div className="mb-5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-2.5 text-xs text-rose-800 leading-relaxed">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
