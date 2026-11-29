@@ -8,12 +8,14 @@ import { SafeImage } from '../ui/CommonUI';
 
 export function ProductCard({ product }: { product: Product }) {
   const { settings, toggleWishlist, isWishlisted, setQuickViewProduct, t } = useStore();
-  const discount = getDiscountPercent(product.price, product.salePrice);
+  const regularPrice = product.regularPrice ?? product.price;
+  const sellingPrice = product.sellingPrice ?? product.salePrice;
+  const discount = getDiscountPercent(regularPrice, sellingPrice);
   const wishlisted = isWishlisted(product.id);
-  const outOfStock = product.stock <= 0;
+  const outOfStock = (product.stock ?? 0) <= 0;
 
   // Compute COD price subline as shown in reference video (e.g., "₹485 529 8% off UPI" / "₹529 with COD")
-  const codPrice = Math.min(product.price, Math.round(product.salePrice * 1.08));
+  const codPrice = Math.min(regularPrice || sellingPrice, Math.round(sellingPrice * 1.08));
   const hasMallBadge = product.badges?.some((b) => b.toLowerCase().includes('mall'));
 
   return (
@@ -22,14 +24,22 @@ export function ProductCard({ product }: { product: Product }) {
       <div className="relative aspect-[4/4.5] bg-slate-50 overflow-hidden">
         <Link to={`/product/${product.slug}`} className="block w-full h-full">
           <SafeImage
-            src={product.images[0]}
+            src={product.images?.[0]}
             alt={product.name}
+            loading="lazy"
             optimizeWidth={600}
             className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
         </Link>
 
-        {/* Top-left @ Mall or Out-of-Stock badge (Video 0:46 - 0:48) */}
+        {/* Top-left Discount % OFF Badge when regularPrice > sellingPrice */}
+        {discount > 0 && !outOfStock && (
+          <span className="absolute top-2 left-2 text-[10px] font-bold bg-[#038D63] text-white px-2 py-0.5 rounded shadow-2xs tabular-nums">
+            {discount}% OFF
+          </span>
+        )}
+
+        {/* Stock or Mall Badge */}
         {outOfStock ? (
           <span className="absolute top-2 left-2 text-[10px] font-bold bg-rose-600 text-white px-2 py-0.5 rounded shadow-2xs">
             Out of Stock
@@ -38,11 +48,11 @@ export function ProductCard({ product }: { product: Product }) {
           <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 text-[10px] font-extrabold bg-[#230820]/90 text-amber-300 px-2 py-0.5 rounded shadow-2xs">
             @ Mall
           </span>
-        ) : product.badges?.[0] && product.badges[0] !== 'Free Delivery' ? (
-          <span className="absolute bottom-2 left-2 text-[10px] font-bold bg-white/95 text-[#9F2089] px-2 py-0.5 rounded border border-pink-100 shadow-2xs">
-            {product.badges[0]}
+        ) : (
+          <span className="absolute bottom-2 left-2 text-[10px] font-semibold bg-white/95 text-emerald-700 px-2 py-0.5 rounded border border-emerald-100 shadow-2xs">
+            In Stock
           </span>
-        ) : null}
+        )}
 
         {/* Top-right Circular Wishlist Heart Button (Video 0:23 / 0:47) */}
         <div className="absolute top-2 right-2 flex flex-col gap-1.5">
@@ -75,26 +85,34 @@ export function ProductCard({ product }: { product: Product }) {
       {/* Product Details Stack — Video 0:47 Layout */}
       <div className="p-2.5 sm:p-3 flex flex-col flex-1 justify-between">
         <div>
+          {(product.category || product.parentCategory) && (
+            <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider truncate mb-0.5">
+              {product.category || product.parentCategory}
+            </p>
+          )}
           <Link
             to={`/product/${product.slug}`}
-            className="text-xs sm:text-[13px] font-medium text-slate-700 leading-snug line-clamp-1 hover:text-[#9F2089] transition-colors"
+            title={product.name}
+            className="text-xs sm:text-[13px] font-medium text-slate-700 leading-snug line-clamp-2 hover:text-[#9F2089] transition-colors"
           >
             {product.name}
           </Link>
 
-          {/* Price Row: Bold Selling Price + Strikethrough MRP + % off + UPI badge */}
+          {/* Price Row: Bold Selling Price + Strikethrough MRP + % OFF + UPI badge */}
           <div className="mt-1 flex items-baseline flex-wrap gap-x-1.5 gap-y-0.5">
             <span className="text-base sm:text-lg font-extrabold text-slate-900 tabular-nums">
-              {formatCurrency(product.salePrice, settings.currencySymbol)}
+              {formatCurrency(sellingPrice, settings.currencySymbol)}
             </span>
-            {discount > 0 && (
+            {regularPrice > sellingPrice && (
               <>
                 <span className="text-[11px] text-slate-400 line-through tabular-nums">
-                  {product.price}
+                  {formatCurrency(regularPrice, settings.currencySymbol)}
                 </span>
-                <span className="text-[11px] font-bold text-[#038D63] tabular-nums">
-                  {discount}% off
-                </span>
+                {discount > 0 && (
+                  <span className="text-[11px] font-bold text-[#038D63] tabular-nums">
+                    {discount}% OFF
+                  </span>
+                )}
               </>
             )}
             <span className="inline-flex items-center rounded bg-slate-100 px-1 py-0.2 text-[9px] font-bold text-slate-600">
@@ -114,13 +132,13 @@ export function ProductCard({ product }: { product: Product }) {
             {t('Free Delivery', 'फ्री डिलीवरी')}
           </span>
 
-          {product.rating ? (
+          {product.rating !== undefined && product.rating > 0 ? (
             <div className="inline-flex items-center gap-1">
               <span className="inline-flex items-center gap-0.5 rounded-full bg-[#038D63] px-2 py-0.5 text-[11px] font-bold text-white tabular-nums">
-                {product.rating.toFixed(1)}
+                {Number(product.rating).toFixed(1)}
                 <Star className="w-2.5 h-2.5 fill-white text-white" />
               </span>
-              {product.reviewCount ? (
+              {product.reviewCount !== undefined && product.reviewCount > 0 ? (
                 <span className="text-[11px] font-medium text-slate-400 tabular-nums">
                   ({product.reviewCount})
                 </span>

@@ -96,11 +96,14 @@ export function Header() {
       .filter(
         (p) =>
           p.name.toLowerCase().includes(q) ||
+          (p.category || '').toLowerCase().includes(q) ||
+          (p.parentCategory || '').toLowerCase().includes(q) ||
+          (p.tags || '').toLowerCase().includes(q) ||
           p.sku.toLowerCase().includes(q) ||
           p.brand.toLowerCase().includes(q) ||
           (p.categoryName || '').toLowerCase().includes(q)
       )
-      .slice(0, 5);
+      .slice(0, 6);
   }, [products, searchQuery]);
 
   const categorySuggestions = useMemo(() => {

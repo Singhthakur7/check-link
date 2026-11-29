@@ -16,6 +16,7 @@ import {
   Store,
   Truck,
 } from 'lucide-react';
+import { FormattedProductDescription } from '../components/storefront/FormattedProductDescription';
 import { ProductCard } from '../components/storefront/ProductCard';
 import { ProductGallery } from '../components/storefront/ProductGallery';
 import { EmptyState, LoadingSkeleton, SafeImage } from '../components/ui/CommonUI';
@@ -47,13 +48,13 @@ export function ProductDetailPage() {
   } = useStore();
   const { showToast } = useToast();
 
-  // Match by exact slug OR support reference alias `/s/.../wireless-mic/ui7`
+  // Match by exact slug, product ID, or reference alias `/s/.../wireless-mic/ui7`
   const product = useMemo(() => {
     if (!slug) return undefined;
     return (
-      products.find((p) => p.slug === slug) ||
+      products.find((p) => p.slug === slug || p.id === slug) ||
       (slug.toLowerCase() === 'ui7'
-        ? products.find((p) => p.slug === 'wireless-mic-ui7')
+        ? products.find((p) => p.slug.includes('ui7'))
         : undefined)
     );
   }, [products, slug]);
@@ -85,9 +86,13 @@ export function ProductDetailPage() {
     return () => unsub();
   }, [product?.id]);
 
-  const activePrice = selectedVariant ? selectedVariant.price : product?.price || 0;
-  const activeSalePrice = selectedVariant ? selectedVariant.salePrice : product?.salePrice || 0;
-  const activeStock = selectedVariant ? selectedVariant.stock : product?.stock || 0;
+  const activePrice = selectedVariant
+    ? selectedVariant.price
+    : product?.regularPrice ?? product?.price ?? 0;
+  const activeSalePrice = selectedVariant
+    ? selectedVariant.salePrice
+    : product?.sellingPrice ?? product?.salePrice ?? 0;
+  const activeStock = selectedVariant ? selectedVariant.stock : product?.stock ?? 0;
   const activeSku = selectedVariant ? selectedVariant.sku : product?.sku || '';
   const discount = getDiscountPercent(activePrice, activeSalePrice);
 
@@ -287,14 +292,25 @@ export function ProductDetailPage() {
           <Link to="/categories" className="hover:text-[#9F2089]">
             Categories
           </Link>
-          {product.categoryName && (
+          {product.parentCategory && (
             <>
               <ChevronRight className="w-3.5 h-3.5 shrink-0" />
               <Link
                 to={`/shop?category=${encodeURIComponent(product.categoryId)}`}
                 className="hover:text-[#9F2089]"
               >
-                {product.categoryName}
+                {product.parentCategory}
+              </Link>
+            </>
+          )}
+          {product.category && product.category !== product.parentCategory && (
+            <>
+              <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+              <Link
+                to={`/shop?category=${encodeURIComponent(product.categoryId)}&sub=${encodeURIComponent(product.category)}`}
+                className="hover:text-[#9F2089]"
+              >
+                {product.category}
               </Link>
             </>
           )}
@@ -305,7 +321,7 @@ export function ProductDetailPage() {
         {/* Main PDP Two-Column Card */}
         <div className="bg-white border border-[#E5E7EB] rounded-2xl p-4 sm:p-6 lg:p-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-10 items-start">
-            {/* Left Sticky Gallery */}
+            {/* Left Sticky Gallery (Displays ALL URLs from images array as clickable thumbnail slider) */}
             <div className="lg:col-span-6 lg:sticky lg:top-24">
               <ProductGallery images={product.images} productName={product.name} />
             </div>
@@ -315,13 +331,25 @@ export function ProductDetailPage() {
               {/* Brand, SKU & Share */}
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B] mb-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <Link
                       to={`/shop?q=${encodeURIComponent(product.brand)}`}
                       className="font-bold text-[#9F2089] hover:underline"
                     >
                       {product.brand}
                     </Link>
+                    {product.parentCategory && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>{product.parentCategory}</span>
+                      </>
+                    )}
+                    {product.category && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-semibold text-slate-700">{product.category}</span>
+                      </>
+                    )}
                     <span aria-hidden="true">·</span>
                     <span className="font-mono">SKU: {activeSku}</span>
                   </div>
@@ -340,49 +368,54 @@ export function ProductDetailPage() {
                 </h1>
 
                 <div className="mt-3 flex flex-wrap items-center gap-2.5 text-sm">
-                  <span className="inline-flex items-center gap-1 bg-[#038D63] text-white font-bold px-2.5 py-0.5 rounded-full tabular-nums text-xs">
-                    {averageRating.toFixed(1)}
-                    <Star className="w-3 h-3 fill-white text-white" />
-                  </span>
-                  <a
-                    href="#reviews"
-                    className="text-xs sm:text-sm text-[#64748B] hover:text-[#9F2089] underline underline-offset-2"
-                  >
-                    {totalReviewCount} ratings &amp; reviews
-                  </a>
-                  <span className="text-[#E5E7EB]">|</span>
+                  {(product.rating !== undefined && product.rating > 0) || reviews.length > 0 ? (
+                    <>
+                      <span className="inline-flex items-center gap-1 bg-[#038D63] text-white font-bold px-2.5 py-0.5 rounded-full tabular-nums text-xs">
+                        {averageRating.toFixed(1)}
+                        <Star className="w-3 h-3 fill-white text-white" />
+                      </span>
+                      <a
+                        href="#reviews"
+                        className="text-xs sm:text-sm text-[#64748B] hover:text-[#9F2089] underline underline-offset-2"
+                      >
+                        {totalReviewCount} ratings &amp; reviews
+                      </a>
+                      <span className="text-[#E5E7EB]">|</span>
+                    </>
+                  ) : null}
                   <span
-                    className={`text-xs sm:text-sm font-semibold ${
-                      activeStock > 5
-                        ? 'text-[#038D63]'
-                        : activeStock > 0
-                        ? 'text-amber-700'
-                        : 'text-rose-600'
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                      activeStock > 0
+                        ? 'bg-emerald-50 text-[#038D63] border border-emerald-200'
+                        : 'bg-rose-50 text-rose-600 border border-rose-200'
                     }`}
                   >
-                    {activeStock > 5
-                      ? 'Free Delivery · Ready to Dispatch'
-                      : activeStock > 0
-                      ? `Hurry! Only ${activeStock} left`
-                      : 'Currently Out of Stock'}
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        activeStock > 0 ? 'bg-[#038D63]' : 'bg-rose-600'
+                      }`}
+                    />
+                    {activeStock > 0 ? `In Stock (${activeStock} available)` : 'Out of Stock'}
                   </span>
                 </div>
               </div>
 
-              {/* Price Block */}
+              {/* Price Block: sellingPrice in ₹, regularPrice strikethrough MRP, and automatic % OFF badge */}
               <div className="p-4 rounded-xl bg-[#FDF2F8] border border-pink-200">
                 <div className="flex items-baseline flex-wrap gap-2.5">
                   <span className="text-3xl font-extrabold text-[#1F2937] tabular-nums">
                     {formatCurrency(activeSalePrice, settings.currencySymbol)}
                   </span>
-                  {discount > 0 && (
+                  {activePrice > activeSalePrice && (
                     <>
                       <span className="text-base text-[#64748B] line-through tabular-nums">
                         MRP {formatCurrency(activePrice, settings.currencySymbol)}
                       </span>
-                      <span className="text-sm font-bold text-[#038D63] tabular-nums">
-                        {discount}% OFF
-                      </span>
+                      {discount > 0 && (
+                        <span className="rounded-md bg-[#038D63] px-2 py-0.5 text-xs font-extrabold text-white tabular-nums">
+                          {discount}% OFF
+                        </span>
+                      )}
                     </>
                   )}
                   <span className="rounded bg-white px-2 py-0.5 text-xs font-extrabold text-[#9F2089] border border-pink-200">
@@ -390,45 +423,54 @@ export function ProductDetailPage() {
                   </span>
                 </div>
                 <p className="text-xs text-[#64748B] mt-1.5">
-                  Inclusive of all taxes · Use code{' '}
+                  Inclusive of all taxes{product.gst ? ` (${product.gst}% GST)` : ''} · Use code{' '}
                   <span className="font-mono font-bold text-[#9F2089]">ZEEN10</span> for extra 10%
                   off · 7 Days Easy Return
                 </p>
               </div>
 
-              {product.shortDescription && (
-                <p className="text-sm sm:text-[15px] text-[#64748B] leading-relaxed">
-                  {product.shortDescription}
-                </p>
-              )}
-
-              {/* Variant / Size / Color Selector */}
+              {/* Selectable Color / Variant Options from variantStock or variants */}
               {product.variants && product.variants.length > 0 && (
                 <div className="space-y-2.5">
-                  <p className="text-xs font-bold text-[#64748B] uppercase tracking-wider">
-                    Select {product.variants[0].optionType || 'Size'}:{' '}
-                    <span className="text-[#1F2937] normal-case">{selectedVariant?.name}</span>
-                  </p>
-                  <div className="grid grid-cols-2 sm:grid-cols-2 gap-2.5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-bold text-[#64748B] uppercase tracking-wider">
+                      Select Color / Variant:{' '}
+                      <span className="text-[#1F2937] normal-case font-extrabold">
+                        {selectedVariant?.name}
+                      </span>
+                    </p>
+                    <span
+                      className={`text-xs font-bold ${
+                        activeStock > 0 ? 'text-[#038D63]' : 'text-rose-600'
+                      }`}
+                    >
+                      {activeStock > 0 ? 'In Stock' : 'Out of Stock'}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2.5">
                     {product.variants.map((variant) => {
                       const isSelected = selectedVariant?.id === variant.id;
+                      const varOutOfStock = variant.stock <= 0;
                       return (
                         <button
                           key={variant.id}
                           type="button"
                           onClick={() => setSelectedVariant(variant)}
-                          className={`text-left p-3 rounded-xl border transition-all ${
+                          className={`text-left px-3.5 py-2.5 rounded-xl border transition-all ${
                             isSelected
                               ? 'border-[#9F2089] bg-[#FDF2F8] ring-1 ring-[#9F2089]'
                               : 'border-[#E5E7EB] hover:border-[#9F2089]/60 bg-white'
-                          }`}
+                          } ${varOutOfStock ? 'opacity-60' : ''}`}
                         >
-                          <p className="text-sm font-bold text-[#1F2937] leading-tight">
+                          <p className="text-xs sm:text-sm font-bold text-[#1F2937] leading-tight capitalize">
                             {variant.name}
                           </p>
-                          <p className="text-xs text-[#64748B] mt-1 tabular-nums">
-                            {formatCurrency(variant.salePrice, settings.currencySymbol)}
-                            {variant.stock <= 0 ? ' · Out of stock' : ''}
+                          <p
+                            className={`text-[11px] mt-0.5 font-semibold tabular-nums ${
+                              varOutOfStock ? 'text-rose-600' : 'text-[#038D63]'
+                            }`}
+                          >
+                            {varOutOfStock ? 'Out of Stock' : `In Stock (${variant.stock})`}
                           </p>
                         </button>
                       );
@@ -615,36 +657,38 @@ export function ProductDetailPage() {
           </div>
         </div>
 
-        {/* Highlights, Description & Specifications */}
+        {/* Highlights, Formatted HTML/Markdown Description & Specifications */}
         <div className="mt-8 bg-white border border-[#E5E7EB] rounded-2xl p-5 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
           <div className="lg:col-span-7 space-y-7">
-            {product.highlights && product.highlights.length > 0 && (
+            {product.description && (
               <div>
                 <h2 className="text-lg sm:text-xl font-bold text-[#1F2937] mb-3.5">
-                  Product Highlights
+                  Product Description
                 </h2>
-                <ul className="space-y-2.5">
-                  {product.highlights.map((item, idx) => (
-                    <li
-                      key={idx}
-                      className="flex items-start gap-2.5 text-sm sm:text-[15px] text-[#1F2937]"
-                    >
-                      <Check className="w-4 h-4 text-[#0F766E] shrink-0 mt-1" />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
+                <FormattedProductDescription description={product.description} />
               </div>
             )}
 
-            {product.description && (
-              <div>
-                <h2 className="text-lg sm:text-xl font-bold text-[#1F2937] mb-2.5">
-                  Product Description
-                </h2>
-                <p className="text-sm sm:text-[15px] text-[#64748B] leading-relaxed whitespace-pre-line">
-                  {product.description}
+            {product.tags && (
+              <div className="pt-3 border-t border-slate-100">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+                  Product Tags
                 </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {product.tags
+                    .split(',')
+                    .map((tStr) => tStr.trim())
+                    .filter(Boolean)
+                    .map((tag, idx) => (
+                      <Link
+                        key={`${tag}_${idx}`}
+                        to={`/shop?q=${encodeURIComponent(tag)}`}
+                        className="px-2.5 py-1 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-[#FDF2F8] hover:text-[#9F2089] rounded-md transition-colors"
+                      >
+                        #{tag}
+                      </Link>
+                    ))}
+                </div>
               </div>
             )}
           </div>

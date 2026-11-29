@@ -15,6 +15,7 @@ import { ASSET_IMAGES, CATEGORY_SUBCATEGORIES } from '../utils/seedData';
 
 export function CategoriesPage() {
   const {
+    products,
     categories,
     wishlistIds,
     cartCount,
@@ -28,28 +29,30 @@ export function CategoriesPage() {
   const [activeTabId, setActiveTabId] = useState<string>(initialCat);
 
   useDocumentSeo({
-    title: 'All 18 Shopping Categories — Zeenkart',
+    title: `All ${categories.length} Shopping Categories — Zeenkart`,
     description:
-      'Browse Women Ethnic, Kurtis, Sarees, Western Wear, Men, Kids, Home & Kitchen, Beauty, Books, Pet Supplies, Musical Instruments & Electronics on Zeenkart.',
+      'Browse all parent categories and sub-categories on Zeenkart with direct factory prices and free delivery.',
   });
 
-  // Left sidebar tabs: 'Popular' + all 18 categories (matching Video 0:27 - 0:58)
+  // Left sidebar tabs: 'All Products' + all dynamic parent categories from parentCategory
   const sidebarItems = useMemo(() => {
     return [
       {
         id: 'popular',
-        name: t('Popular', 'पॉपुलर'),
+        name: t('All Products', 'सभी प्रोडक्ट्स'),
         image: ASSET_IMAGES.heroFestive,
         isPopular: true,
+        count: products.length,
       },
       ...categories.map((c) => ({
         id: c.id,
         name: c.name,
-        image: c.image,
+        image: c.image || ASSET_IMAGES.wirelessMic,
         isPopular: false,
+        count: c.productCount ?? 0,
       })),
     ];
-  }, [categories, t]);
+  }, [categories, products.length, t]);
 
   const activeCategoryMeta = useMemo(
     () => sidebarItems.find((item) => item.id === activeTabId) || sidebarItems[0],
@@ -57,8 +60,55 @@ export function CategoriesPage() {
   );
 
   const subcategoryGroups = useMemo(() => {
+    if (activeTabId === 'popular') {
+      // Show all parent categories and their sub-categories dynamically
+      if (categories.length > 0) {
+        return categories.map((cat) => ({
+          groupTitle: `${cat.name} (${cat.productCount ?? 0})`,
+          items:
+            cat.subCategories && cat.subCategories.length > 0
+              ? cat.subCategories.map((sub) => ({
+                  id: `${cat.id}_${sub.slug}`,
+                  name: `${sub.name} (${sub.count})`,
+                  rawSubName: sub.name,
+                  image: sub.image || cat.image || ASSET_IMAGES.wirelessMic,
+                  categoryId: cat.id,
+                  query: sub.name,
+                }))
+              : [
+                  {
+                    id: cat.id,
+                    name: `${cat.name} (${cat.productCount ?? 0})`,
+                    rawSubName: '',
+                    image: cat.image || ASSET_IMAGES.wirelessMic,
+                    categoryId: cat.id,
+                    query: '',
+                  },
+                ],
+        }));
+      }
+      return CATEGORY_SUBCATEGORIES.popular;
+    }
+
+    const activeCat = categories.find((c) => c.id === activeTabId);
+    if (activeCat && activeCat.subCategories && activeCat.subCategories.length > 0) {
+      return [
+        {
+          groupTitle: `${activeCat.name} Sub-Categories (${activeCat.subCategories.length})`,
+          items: activeCat.subCategories.map((sub) => ({
+            id: `${activeCat.id}_${sub.slug}`,
+            name: `${sub.name} (${sub.count})`,
+            rawSubName: sub.name,
+            image: sub.image || activeCat.image || ASSET_IMAGES.wirelessMic,
+            categoryId: activeCat.id,
+            query: sub.name,
+          })),
+        },
+      ];
+    }
+
     return CATEGORY_SUBCATEGORIES[activeTabId] || CATEGORY_SUBCATEGORIES.popular;
-  }, [activeTabId]);
+  }, [activeTabId, categories]);
 
   return (
     <div className="bg-white min-h-[calc(100vh-7rem)] flex flex-col">
@@ -69,7 +119,7 @@ export function CategoriesPage() {
             {t('CATEGORIES', 'सभी कैटेगरी')}
           </h1>
           <span className="hidden sm:inline-block rounded-full bg-[#FDF2F8] px-2.5 py-0.5 text-[11px] font-bold text-[#9F2089]">
-            18 Departments
+            {categories.length} Categories · {products.length} Products
           </span>
         </div>
 
@@ -113,7 +163,7 @@ export function CategoriesPage() {
       {/* SPLIT-PANE CATEGORY BROWSER (Video 0:27 - 0:58) */}
       <div className="max-w-7xl mx-auto w-full flex-1 flex overflow-hidden">
         {/* Left Scrollable Category Sidebar */}
-        <aside className="w-24 sm:w-44 md:w-56 shrink-0 bg-[#F4F5F7] border-r border-slate-200 overflow-y-auto max-h-[calc(100vh-8.5rem)] no-scrollbar">
+        <aside className="w-24 sm:w-48 md:w-60 shrink-0 bg-[#F4F5F7] border-r border-slate-200 overflow-y-auto max-h-[calc(100vh-8.5rem)] no-scrollbar">
           {sidebarItems.map((item) => {
             const isActive = item.id === activeTabId;
             return (
@@ -151,15 +201,21 @@ export function CategoriesPage() {
                     <SafeImage
                       src={item.image}
                       alt={item.name}
+                      loading="lazy"
                       optimizeWidth={120}
                       className="w-full h-full object-cover"
                     />
                   </div>
                 )}
 
-                <span className="text-[11px] sm:text-xs leading-tight line-clamp-2">
-                  {item.name}
-                </span>
+                <div className="min-w-0 flex-1">
+                  <span className="text-[11px] sm:text-xs leading-tight line-clamp-2 block">
+                    {item.name}
+                  </span>
+                  <span className="text-[10px] text-slate-400 tabular-nums">
+                    ({item.count})
+                  </span>
+                </div>
               </button>
             );
           })}
@@ -171,10 +227,13 @@ export function CategoriesPage() {
           <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                {activeTabId === 'popular' ? 'FEATURED ON ZEENKART' : 'DEPARTMENT'}
+                {activeTabId === 'popular' ? 'ALL DEPARTMENTS' : 'PARENT CATEGORY'}
               </p>
               <h2 className="text-base sm:text-xl font-extrabold text-slate-900">
-                {activeCategoryMeta?.name}
+                {activeCategoryMeta?.name}{' '}
+                <span className="text-xs sm:text-sm font-semibold text-slate-400 tabular-nums">
+                  ({activeCategoryMeta?.count ?? 0})
+                </span>
               </h2>
             </div>
 
@@ -199,10 +258,11 @@ export function CategoriesPage() {
                   {group.groupTitle}
                 </h3>
                 <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-x-3 gap-y-4">
-                  {group.items.map((sub) => {
+                  {group.items.map((sub: any) => {
+                    const subParam = sub.rawSubName !== undefined ? sub.rawSubName : sub.query;
                     const targetUrl = sub.categoryId
                       ? `/shop?category=${encodeURIComponent(sub.categoryId)}${
-                          sub.query ? `&sub=${encodeURIComponent(sub.name)}` : ''
+                          subParam ? `&sub=${encodeURIComponent(subParam)}` : ''
                         }`
                       : `/shop?q=${encodeURIComponent(sub.query || sub.name)}`;
 
@@ -216,6 +276,7 @@ export function CategoriesPage() {
                           <SafeImage
                             src={sub.image}
                             alt={sub.name}
+                            loading="lazy"
                             optimizeWidth={200}
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                           />

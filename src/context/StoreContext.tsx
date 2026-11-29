@@ -27,8 +27,12 @@ import {
   SEED_BRANDS,
   SEED_CATEGORIES,
   SEED_HOMEPAGE_SECTIONS,
-  SEED_PRODUCTS,
 } from '../utils/seedData';
+import {
+  buildDynamicCategoriesFromProducts,
+  fetchAllProductsCatalog,
+} from '../utils/productCatalogLoader';
+import { slugify } from '../utils/format';
 import { useAuth } from './AuthContext';
 import { useToast } from './ToastContext';
 
@@ -197,6 +201,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const { showToast } = useToast();
 
+  const [jsonProducts, setJsonProducts] = useState<Product[] | null>(null);
+  const [loadingJsonCatalog, setLoadingJsonCatalog] = useState<boolean>(true);
   const [dbProducts, setDbProducts] = useState<Product[] | null>(null);
   const [dbCategories, setDbCategories] = useState<Category[] | null>(null);
   const [dbBrands, setDbBrands] = useState<Brand[] | null>(null);
@@ -258,6 +264,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }, 1600);
     return () => window.clearTimeout(timer);
   }, [showSplash]);
+
+  // Dynamic fetch of /all_products.json from public folder on load
+  useEffect(() => {
+    let active = true;
+    setLoadingJsonCatalog(true);
+    fetchAllProductsCatalog()
+      .then((loaded) => {
+        if (!active) return;
+        setJsonProducts(loaded);
+        setLoadingJsonCatalog(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setJsonProducts([]);
+        setLoadingJsonCatalog(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Real-time catalog subscriptions (preserving existing Firestore listeners)
   useEffect(() => {
@@ -323,47 +349,66 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   }, [user]);
 
-  const loadingCatalog = dbProducts === null;
-  const isDatabaseSeeded = Boolean(dbProducts && dbProducts.length > 0);
+  const loadingCatalog = loadingJsonCatalog;
+  const isDatabaseSeeded = Boolean(
+    (jsonProducts && jsonProducts.length > 0) || (dbProducts && dbProducts.length > 0)
+  );
 
-  // Merge Firestore products with our expanded 18-category seed products so all categories have rich products
+  // All products dynamically fetched from /all_products.json
   const products: Product[] = useMemo(() => {
-    const seededList = SEED_PRODUCTS.map((p) => ({
-      ...p,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    }));
-    if (dbProducts && dbProducts.length > 0) {
-      const dbIds = new Set(dbProducts.map((p) => p.id));
-      const additionalSeeds = seededList.filter((p) => !dbIds.has(p.id));
-      return [...dbProducts, ...additionalSeeds];
+    if (jsonProducts && jsonProducts.length > 0) {
+      return jsonProducts;
     }
-    if (dbProducts === null) return seededList;
-    return seededList;
-  }, [dbProducts]);
+    if (dbProducts && dbProducts.length > 0) {
+      return dbProducts;
+    }
+    return [];
+  }, [jsonProducts, dbProducts]);
 
-  // Merge Firestore categories with all 18 SEED_CATEGORIES so the split-pane Categories screen always has all 18 departments
+  // Automatically generate parent categories from parentCategory and sub-categories from category
   const categories: Category[] = useMemo(() => {
-    const seededCats = SEED_CATEGORIES.map((c) => ({
+    if (products.length > 0) {
+      return buildDynamicCategoriesFromProducts(products);
+    }
+    if (dbCategories && dbCategories.length > 0) {
+      return dbCategories;
+    }
+    return SEED_CATEGORIES.map((c) => ({
       ...c,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     }));
-    if (dbCategories && dbCategories.length > 0) {
-      const byId = new Map(dbCategories.map((c) => [c.id, c]));
-      return seededCats.map((seedCat) => byId.get(seedCat.id) || seedCat);
-    }
-    return seededCats;
-  }, [dbCategories]);
+  }, [products, dbCategories]);
 
   const brands: Brand[] = useMemo(() => {
+    if (products.length > 0) {
+      const brandSet = new Map<string, Brand>();
+      for (const p of products) {
+        const bName = (p.brand || '').trim();
+        if (!bName) continue;
+        const bSlug = slugify(bName);
+        if (bSlug && !brandSet.has(bSlug)) {
+          brandSet.set(bSlug, {
+            id: bSlug,
+            name: bName,
+            slug: bSlug,
+            visible: true,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          });
+        }
+      }
+      if (brandSet.size > 0) {
+        return Array.from(brandSet.values());
+      }
+    }
     if (dbBrands && dbBrands.length > 0) return dbBrands;
     return SEED_BRANDS.map((b) => ({
       ...b,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     }));
-  }, [dbBrands]);
+  }, [products, dbBrands]);
 
   const banners: Banner[] = useMemo(() => {
     if (dbBanners && dbBanners.length > 0) return dbBanners;

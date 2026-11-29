@@ -15,6 +15,13 @@ export interface ProductSpec {
   value: string;
 }
 
+export interface SubCategoryMeta {
+  name: string;
+  slug: string;
+  count: number;
+  image?: string;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -23,6 +30,16 @@ export interface Product {
   brand: string;
   categoryId: string;
   categoryName?: string;
+  parentCategory?: string;
+  category?: string;
+  hsn?: string;
+  gst?: number;
+  basePrice?: number;
+  regularPrice?: number;
+  sellingPrice?: number;
+  tags?: string;
+  rawVariants?: string;
+  variantStock?: Record<string, number>;
   shortDescription?: string;
   description?: string;
   price: number;
@@ -57,6 +74,8 @@ export interface Category {
   image?: string;
   order: number;
   visible: boolean;
+  productCount?: number;
+  subCategories?: SubCategoryMeta[];
   createdAt: any;
   updatedAt: any;
 }

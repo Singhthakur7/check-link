@@ -44,6 +44,8 @@ const HOME_SHORTCUT_ICONS = [
   { id: 'cat_musical', label: 'Musical', labelHi: 'म्यूजिकल', to: '/shop?category=cat_musical', image: ASSET_IMAGES.btSpeaker },
 ];
 
+const PAGE_SIZE = 24;
+
 export function HomePage() {
   const {
     products,
@@ -60,9 +62,12 @@ export function HomePage() {
   // Products For You sticky filter bar states (Video 0:23 / 1:47)
   const [sortBy, setSortBy] = useState<HomeSortOption>('relevance');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [selectedSubCategory, setSelectedSubCategory] = useState<string>('all');
+  const [instantSearch, setInstantSearch] = useState<string>('');
   const [selectedGender, setSelectedGender] = useState<string>('all');
-  const [maxPrice, setMaxPrice] = useState<number>(15000);
+  const [maxPrice, setMaxPrice] = useState<number>(100000);
   const [minRating, setMinRating] = useState<number>(0);
+  const [visibleCount, setVisibleCount] = useState<number>(PAGE_SIZE);
 
   // Bottom sheet modals for [↑↓ Sort] [Category ∨] [Gender ∨] [Filters]
   const [activeSheet, setActiveSheet] = useState<'sort' | 'category' | 'gender' | 'filters' | null>(
@@ -77,14 +82,45 @@ export function HomePage() {
     description: settings.seoDescription || settings.tagline,
   });
 
+  // Dynamic sub-categories with product counts for the active parentCategory (or all products)
+  const availableSubCategories = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of products) {
+      if (selectedCategory !== 'all' && p.categoryId !== selectedCategory) continue;
+      const sub = (p.category || p.categoryName || '').trim();
+      if (!sub) continue;
+      counts.set(sub, (counts.get(sub) || 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  }, [products, selectedCategory]);
+
   const filteredFeedProducts = useMemo(() => {
+    const q = instantSearch.trim().toLowerCase();
     const list = products.filter((p) => {
       if (selectedCategory !== 'all' && p.categoryId !== selectedCategory) return false;
-      if (p.salePrice > maxPrice) return false;
+      if (
+        selectedSubCategory !== 'all' &&
+        (p.category || p.categoryName || '').toLowerCase() !== selectedSubCategory.toLowerCase()
+      ) {
+        return false;
+      }
+      if (q) {
+        const matchesSearch =
+          p.name.toLowerCase().includes(q) ||
+          (p.category || '').toLowerCase().includes(q) ||
+          (p.parentCategory || '').toLowerCase().includes(q) ||
+          (p.tags || '').toLowerCase().includes(q) ||
+          (p.sku || '').toLowerCase().includes(q);
+        if (!matchesSearch) return false;
+      }
+      const sellingPrice = p.sellingPrice ?? p.salePrice;
+      if (sellingPrice > maxPrice) return false;
       if (minRating > 0 && (p.rating || 0) < minRating) return false;
       if (selectedGender !== 'all') {
         const genderSpec = p.specifications?.find((s) => s.label.toLowerCase() === 'gender')?.value?.toLowerCase();
-        const hay = `${p.name} ${p.categoryName} ${genderSpec || ''}`.toLowerCase();
+        const hay = `${p.name} ${p.categoryName} ${p.parentCategory || ''} ${p.tags || ''} ${genderSpec || ''}`.toLowerCase();
         if (selectedGender === 'Women' && !hay.includes('women') && !hay.includes('saree') && !hay.includes('kurti') && !hay.includes('gown') && !hay.includes('jewellery')) {
           return false;
         }
@@ -98,21 +134,59 @@ export function HomePage() {
       return true;
     });
 
+    if (sortBy === 'relevance') {
+      return list;
+    }
+
     return [...list].sort((a, b) => {
+      const priceA = a.sellingPrice ?? a.salePrice;
+      const priceB = b.sellingPrice ?? b.salePrice;
+      const mrpA = a.regularPrice ?? a.price;
+      const mrpB = b.regularPrice ?? b.price;
       switch (sortBy) {
         case 'price_asc':
-          return a.salePrice - b.salePrice;
+          return priceA - priceB;
         case 'price_desc':
-          return b.salePrice - a.salePrice;
+          return priceB - priceA;
         case 'rating':
           return (b.rating || 0) - (a.rating || 0);
         case 'discount':
-          return getDiscountPercent(b.price, b.salePrice) - getDiscountPercent(a.price, a.salePrice);
+          return getDiscountPercent(mrpB, priceB) - getDiscountPercent(mrpA, priceA);
         default:
-          return (b.trending ? 1 : 0) - (a.trending ? 1 : 0);
+          return 0;
       }
     });
-  }, [products, selectedCategory, selectedGender, maxPrice, minRating, sortBy]);
+  }, [products, selectedCategory, selectedSubCategory, instantSearch, selectedGender, maxPrice, minRating, sortBy]);
+
+  const paginatedFeedProducts = useMemo(
+    () => filteredFeedProducts.slice(0, visibleCount),
+    [filteredFeedProducts, visibleCount]
+  );
+
+  const dynamicShortcutIcons = useMemo(() => {
+    const allIcon = {
+      id: 'all',
+      label: 'All Categories',
+      labelHi: 'सभी कैटेगरी',
+      to: '/categories',
+      image: ASSET_IMAGES.heroFestive,
+      isAll: true,
+    };
+    if (categories.length > 0) {
+      return [
+        allIcon,
+        ...categories.slice(0, 15).map((cat) => ({
+          id: cat.id,
+          label: cat.name,
+          labelHi: cat.name,
+          to: `/shop?category=${encodeURIComponent(cat.id)}`,
+          image: cat.image || ASSET_IMAGES.wirelessMic,
+          isAll: false,
+        })),
+      ];
+    }
+    return HOME_SHORTCUT_ICONS;
+  }, [categories]);
 
   const recentlyViewedProducts = useMemo(() => {
     if (!recentlyViewedIds.length) return [];
@@ -143,8 +217,10 @@ export function HomePage() {
 
   const activeFiltersCount =
     (selectedCategory !== 'all' ? 1 : 0) +
+    (selectedSubCategory !== 'all' ? 1 : 0) +
+    (instantSearch.trim() ? 1 : 0) +
     (selectedGender !== 'all' ? 1 : 0) +
-    (maxPrice < 15000 ? 1 : 0) +
+    (maxPrice < 100000 ? 1 : 0) +
     (minRating > 0 ? 1 : 0);
 
   return (
@@ -247,7 +323,7 @@ export function HomePage() {
       <section className="bg-white py-3.5 px-3 border-b border-slate-200">
         <div className="max-w-7xl mx-auto">
           <div className="grid grid-rows-2 grid-flow-col auto-cols-[72px] sm:auto-cols-[92px] gap-x-2.5 gap-y-3 overflow-x-auto no-scrollbar pb-1">
-            {HOME_SHORTCUT_ICONS.map((item) => (
+            {dynamicShortcutIcons.map((item) => (
               <Link
                 key={item.id}
                 to={item.to}
@@ -262,6 +338,7 @@ export function HomePage() {
                     <SafeImage
                       src={item.image}
                       alt={item.label}
+                      loading="lazy"
                       optimizeWidth={160}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                     />
@@ -301,7 +378,7 @@ export function HomePage() {
               to="/categories"
               className="rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold text-[#9F2089] shadow-xs hover:bg-pink-50"
             >
-              {t('Explore 18 Categories', '18 कैटेगरी देखें')}
+              {t(`Explore All ${categories.length} Categories`, `सभी ${categories.length} कैटेगरी देखें`)}
             </Link>
           </div>
         </div>
@@ -309,27 +386,128 @@ export function HomePage() {
 
       {/* 5. "PRODUCTS FOR YOU" FEED WITH STICKY QUICK-FILTER BAR (Video 0:23 & 1:36 - 1:50) */}
       <section className="max-w-7xl mx-auto px-0 sm:px-6 lg:px-8 mt-2">
-        <div className="bg-white sm:rounded-t-2xl border-t sm:border border-slate-200 px-3 sm:px-5 pt-3.5 pb-2">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base sm:text-xl font-bold text-slate-900">
-              {t('Products For You', 'आपके लिए प्रोडक्ट्स')}
-            </h2>
-            {activeFiltersCount > 0 && (
+        <div className="bg-white sm:rounded-t-2xl border-t sm:border border-slate-200 px-3 sm:px-5 pt-3.5 pb-3 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="text-base sm:text-xl font-bold text-slate-900">
+                {t('Products For You', 'आपके लिए प्रोडक्ट्स')}
+              </h2>
+              <span className="rounded-full bg-[#FDF2F8] border border-pink-200 px-2.5 py-0.5 text-xs font-bold text-[#9F2089] tabular-nums">
+                {filteredFeedProducts.length.toLocaleString('en-IN')} Products
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="search"
+                value={instantSearch}
+                onChange={(e) => {
+                  setInstantSearch(e.target.value);
+                  setVisibleCount(PAGE_SIZE);
+                }}
+                placeholder={t(
+                  'Instant filter by name, category, or tags...',
+                  'नाम, कैटेगरी या टैग से तुरंत खोजें...'
+                )}
+                className="w-full sm:w-64 px-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#9F2089]"
+              />
+              {activeFiltersCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategory('all');
+                    setSelectedSubCategory('all');
+                    setInstantSearch('');
+                    setSelectedGender('all');
+                    setMaxPrice(100000);
+                    setMinRating(0);
+                    setSortBy('relevance');
+                    setVisibleCount(PAGE_SIZE);
+                  }}
+                  className="text-xs font-bold text-[#9F2089] hover:underline whitespace-nowrap shrink-0"
+                >
+                  {t('Reset Filters', 'फ़िल्टर हटाएं')}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Dynamic Parent Category Tabs from parentCategory with Product Counts */}
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCategory('all');
+                setSelectedSubCategory('all');
+                setVisibleCount(PAGE_SIZE);
+              }}
+              className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold border transition-colors ${
+                selectedCategory === 'all'
+                  ? 'bg-[#9F2089] text-white border-[#9F2089]'
+                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-[#9F2089]'
+              }`}
+            >
+              All Products ({products.length})
+            </button>
+            {categories.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => {
+                  setSelectedCategory(cat.id);
+                  setSelectedSubCategory('all');
+                  setVisibleCount(PAGE_SIZE);
+                }}
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold border transition-colors ${
+                  selectedCategory === cat.id
+                    ? 'bg-[#9F2089] text-white border-[#9F2089]'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-[#9F2089]'
+                }`}
+              >
+                {cat.name} ({cat.productCount ?? 0})
+              </button>
+            ))}
+          </div>
+
+          {/* Dynamic Sub-Category Filter Pills from category with Product Counts */}
+          {availableSubCategories.length > 1 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+              <span className="text-[11px] font-semibold text-slate-400 shrink-0 mr-1">
+                Sub-category:
+              </span>
               <button
                 type="button"
                 onClick={() => {
-                  setSelectedCategory('all');
-                  setSelectedGender('all');
-                  setMaxPrice(15000);
-                  setMinRating(0);
-                  setSortBy('relevance');
+                  setSelectedSubCategory('all');
+                  setVisibleCount(PAGE_SIZE);
                 }}
-                className="text-xs font-bold text-[#9F2089] hover:underline"
+                className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
+                  selectedSubCategory === 'all'
+                    ? 'border-[#9F2089] bg-[#FDF2F8] text-[#9F2089]'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-pink-200'
+                }`}
               >
-                {t('Reset Filters', 'फ़िल्टर हटाएं')}
+                All ({selectedCategory === 'all' ? products.length : availableSubCategories.reduce((acc, s) => acc + s.count, 0)})
               </button>
-            )}
-          </div>
+              {availableSubCategories.map((sub) => (
+                <button
+                  key={sub.name}
+                  type="button"
+                  onClick={() => {
+                    setSelectedSubCategory(sub.name);
+                    setVisibleCount(PAGE_SIZE);
+                  }}
+                  className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
+                    selectedSubCategory.toLowerCase() === sub.name.toLowerCase()
+                      ? 'border-[#9F2089] bg-[#FDF2F8] text-[#9F2089]'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-pink-200'
+                  }`}
+                >
+                  {sub.name} ({sub.count})
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Sticky 4-Button Filter Bar: [↑↓ Sort] [Category ∨] [Gender ∨] [Filters] (Video 0:23) */}
@@ -396,15 +574,32 @@ export function HomePage() {
           </div>
         </div>
 
-        {/* 2-Column Mobile / 4-Column Desktop Product Grid */}
+        {/* 2-Column Mobile / 4-Column Desktop Product Grid (24 Products Per Page) */}
         <div className="px-2 sm:px-0 pt-2.5">
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-4">
             {loadingCatalog
-              ? Array.from({ length: 8 }).map((_, i) => <ProductCardSkeleton key={i} />)
-              : filteredFeedProducts.map((product) => (
+              ? Array.from({ length: 12 }).map((_, i) => <ProductCardSkeleton key={i} />)
+              : paginatedFeedProducts.map((product) => (
                   <ProductCard key={product.id} product={product} />
                 ))}
           </div>
+
+          {/* Load More Button (24 products per batch for 1,700+ products) */}
+          {!loadingCatalog && visibleCount < filteredFeedProducts.length && (
+            <div className="mt-6 flex flex-col items-center justify-center gap-2">
+              <p className="text-xs font-medium text-slate-500 tabular-nums">
+                Showing {paginatedFeedProducts.length.toLocaleString('en-IN')} of{' '}
+                {filteredFeedProducts.length.toLocaleString('en-IN')} products
+              </p>
+              <button
+                type="button"
+                onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+                className="rounded-xl bg-[#9F2089] hover:bg-[#7A1668] text-white font-bold text-xs sm:text-sm px-6 py-3 shadow-sm transition-colors"
+              >
+                Load More Products (+{Math.min(PAGE_SIZE, filteredFeedProducts.length - visibleCount)})
+              </button>
+            </div>
+          )}
 
           {!loadingCatalog && filteredFeedProducts.length === 0 && (
             <div className="my-6 rounded-2xl bg-white p-8 text-center border border-slate-200">
@@ -415,13 +610,16 @@ export function HomePage() {
                 type="button"
                 onClick={() => {
                   setSelectedCategory('all');
+                  setSelectedSubCategory('all');
+                  setInstantSearch('');
                   setSelectedGender('all');
-                  setMaxPrice(15000);
+                  setMaxPrice(100000);
                   setMinRating(0);
+                  setVisibleCount(PAGE_SIZE);
                 }}
                 className="mt-3 rounded-xl bg-[#9F2089] px-5 py-2 text-xs font-bold text-white"
               >
-                Show All Products
+                Show All Products ({products.length})
               </button>
             </div>
           )}
@@ -567,6 +765,8 @@ export function HomePage() {
                   type="button"
                   onClick={() => {
                     setSelectedCategory('all');
+                    setSelectedSubCategory('all');
+                    setVisibleCount(PAGE_SIZE);
                     setActiveSheet(null);
                   }}
                   className={`rounded-xl border px-3 py-2.5 text-left text-xs font-bold ${
@@ -575,7 +775,7 @@ export function HomePage() {
                       : 'border-slate-200 text-slate-700'
                   }`}
                 >
-                  All 18 Categories
+                  All Products ({products.length})
                 </button>
                 {categories.map((cat) => (
                   <button
@@ -583,6 +783,8 @@ export function HomePage() {
                     type="button"
                     onClick={() => {
                       setSelectedCategory(cat.id);
+                      setSelectedSubCategory('all');
+                      setVisibleCount(PAGE_SIZE);
                       setActiveSheet(null);
                     }}
                     className={`rounded-xl border px-3 py-2.5 text-left text-xs font-bold truncate ${
@@ -591,7 +793,7 @@ export function HomePage() {
                         : 'border-slate-200 text-slate-700'
                     }`}
                   >
-                    {cat.name}
+                    {cat.name} ({cat.productCount ?? 0})
                   </button>
                 ))}
               </div>

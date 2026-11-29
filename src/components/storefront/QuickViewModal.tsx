@@ -22,8 +22,12 @@ export function QuickViewModal() {
 
   if (!quickViewProduct) return null;
 
-  const activePrice = selectedVariant ? selectedVariant.price : quickViewProduct.price;
-  const activeSalePrice = selectedVariant ? selectedVariant.salePrice : quickViewProduct.salePrice;
+  const activePrice = selectedVariant
+    ? selectedVariant.price
+    : quickViewProduct.regularPrice ?? quickViewProduct.price;
+  const activeSalePrice = selectedVariant
+    ? selectedVariant.salePrice
+    : quickViewProduct.sellingPrice ?? quickViewProduct.salePrice;
   const activeStock = selectedVariant ? selectedVariant.stock : quickViewProduct.stock;
   const discount = getDiscountPercent(activePrice, activeSalePrice);
 
