@@ -223,8 +223,7 @@ export function OrderTrackingPage() {
               <div>
                 <p className="text-xs text-[#64748B]">Payment</p>
                 <p className="font-semibold text-[#1F2937] uppercase">
-                  {selectedOrder.paymentMethod === 'cod' ? 'COD' : 'Online'} ·{' '}
-                  {selectedOrder.paymentStatus}
+                  Online Prepaid · {selectedOrder.paymentStatus}
                 </p>
               </div>
               <div>

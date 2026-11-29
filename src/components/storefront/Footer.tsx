@@ -20,17 +20,19 @@ export function Footer() {
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <Truck className="w-5 h-5 text-amber-300 shrink-0" />
+            <ShieldCheck className="w-5 h-5 text-amber-300 shrink-0" />
             <div>
-              <p className="font-bold text-white">Cash on Delivery Across India</p>
-              <p className="text-xs text-pink-200/80">19,000+ serviceable PIN codes</p>
+              <p className="font-bold text-white">100% Secure Online Payments</p>
+              <p className="text-xs text-pink-200/80">UPI, Google Pay, PhonePe, Cards &amp; NetBanking</p>
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <ShieldCheck className="w-5 h-5 text-amber-300 shrink-0" />
+            <Truck className="w-5 h-5 text-amber-300 shrink-0" />
             <div>
-              <p className="font-bold text-white">Lowest Factory-Direct Prices</p>
-              <p className="text-xs text-pink-200/80">18 shopping departments on Zeenkart</p>
+              <p className="font-bold text-white">Pan-India Express Delivery</p>
+              <p className="text-xs text-pink-200/80">
+                {categories.length} departments · 19,000+ serviceable PIN codes
+              </p>
             </div>
           </div>
         </div>
@@ -46,7 +48,7 @@ export function Footer() {
             </Link>
             <p className="text-xs sm:text-sm text-pink-100/75 leading-relaxed max-w-sm">
               {settings.tagline ||
-                'Shop Kurtis, Sarees, Western Wear, Men Fashion, Kids & Toys, Home & Kitchen, Beauty, Books, Pet Supplies, and Smart Electronics at lowest prices.'}
+                'Shop Mobile Accessories, Audio, Smart Watches, Speakers, Computer Gear, Car Accessories & More at lowest wholesale prices.'}
             </p>
             <div className="space-y-1.5 pt-1 text-xs text-pink-100/70">
               {settings.address && (
@@ -72,11 +74,13 @@ export function Footer() {
 
           {/* Shop Categories */}
           <div>
-            <h3 className="text-sm font-bold text-white mb-3.5">18 Categories</h3>
+            <h3 className="text-sm font-bold text-white mb-3.5">
+              Shop Categories ({categories.length})
+            </h3>
             <ul className="space-y-2 text-xs">
               <li>
                 <Link to="/categories" className="text-amber-300 font-semibold hover:underline">
-                  Browse All 18 Categories →
+                  Browse All {categories.length} Categories →
                 </Link>
               </li>
               {categories.slice(0, 6).map((cat) => (

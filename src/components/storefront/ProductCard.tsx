@@ -14,21 +14,19 @@ export function ProductCard({ product }: { product: Product }) {
   const wishlisted = isWishlisted(product.id);
   const outOfStock = (product.stock ?? 0) <= 0;
 
-  // Compute COD price subline as shown in reference video (e.g., "₹485 529 8% off UPI" / "₹529 with COD")
-  const codPrice = Math.min(regularPrice || sellingPrice, Math.round(sellingPrice * 1.08));
   const hasMallBadge = product.badges?.some((b) => b.toLowerCase().includes('mall'));
 
   return (
     <article className="group bg-white border border-slate-200/90 rounded-xl overflow-hidden flex flex-col transition-all duration-200 hover:border-[#9F2089]/40 hover:shadow-md">
       {/* Product Image Canvas */}
-      <div className="relative aspect-[4/4.5] bg-slate-50 overflow-hidden">
+      <div className="relative aspect-square bg-white overflow-hidden border-b border-slate-100">
         <Link to={`/product/${product.slug}`} className="block w-full h-full">
           <SafeImage
             src={product.images?.[0]}
             alt={product.name}
             loading="lazy"
             optimizeWidth={600}
-            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            className="w-full h-full object-contain p-2 transition-transform duration-300 group-hover:scale-[1.04]"
           />
         </Link>
 
@@ -48,13 +46,9 @@ export function ProductCard({ product }: { product: Product }) {
           <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 text-[10px] font-extrabold bg-[#230820]/90 text-amber-300 px-2 py-0.5 rounded shadow-2xs">
             @ Mall
           </span>
-        ) : (
-          <span className="absolute bottom-2 left-2 text-[10px] font-semibold bg-white/95 text-emerald-700 px-2 py-0.5 rounded border border-emerald-100 shadow-2xs">
-            In Stock
-          </span>
-        )}
+        ) : null}
 
-        {/* Top-right Circular Wishlist Heart Button (Video 0:23 / 0:47) */}
+        {/* Top-right Circular Wishlist Heart Button */}
         <div className="absolute top-2 right-2 flex flex-col gap-1.5">
           <button
             type="button"
@@ -82,24 +76,24 @@ export function ProductCard({ product }: { product: Product }) {
         </div>
       </div>
 
-      {/* Product Details Stack — Video 0:47 Layout */}
+      {/* Product Details Stack */}
       <div className="p-2.5 sm:p-3 flex flex-col flex-1 justify-between">
         <div>
           {(product.category || product.parentCategory) && (
-            <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider truncate mb-0.5">
+            <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider truncate mb-1">
               {product.category || product.parentCategory}
             </p>
           )}
           <Link
             to={`/product/${product.slug}`}
             title={product.name}
-            className="text-xs sm:text-[13px] font-medium text-slate-700 leading-snug line-clamp-2 hover:text-[#9F2089] transition-colors"
+            className="text-xs sm:text-[13px] font-semibold text-slate-800 leading-snug line-clamp-2 min-h-[2.25rem] hover:text-[#9F2089] transition-colors"
           >
             {product.name}
           </Link>
 
-          {/* Price Row: Bold Selling Price + Strikethrough MRP + % OFF + UPI badge */}
-          <div className="mt-1 flex items-baseline flex-wrap gap-x-1.5 gap-y-0.5">
+          {/* Price Row: Bold Selling Price + Strikethrough MRP + % OFF */}
+          <div className="mt-2 flex items-baseline flex-wrap gap-x-1.5 gap-y-0.5">
             <span className="text-base sm:text-lg font-extrabold text-slate-900 tabular-nums">
               {formatCurrency(sellingPrice, settings.currencySymbol)}
             </span>
@@ -115,19 +109,11 @@ export function ProductCard({ product }: { product: Product }) {
                 )}
               </>
             )}
-            <span className="inline-flex items-center rounded bg-slate-100 px-1 py-0.2 text-[9px] font-bold text-slate-600">
-              UPI
-            </span>
           </div>
-
-          {/* COD Price Subline (Video 0:47 "₹529 with COD") */}
-          <p className="text-[11px] text-slate-500 tabular-nums">
-            {formatCurrency(codPrice, settings.currencySymbol)} {t('with COD', 'COD के साथ')}
-          </p>
         </div>
 
-        {/* Free Delivery Badge + Green Rating Pill (Video 0:47 "4.1 ★ (309)") */}
-        <div className="mt-2 pt-1.5 border-t border-slate-100 flex items-center justify-between gap-1">
+        {/* Free Delivery Badge + Green Rating Pill */}
+        <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-1">
           <span className="inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
             {t('Free Delivery', 'फ्री डिलीवरी')}
           </span>
@@ -144,7 +130,11 @@ export function ProductCard({ product }: { product: Product }) {
                 </span>
               ) : null}
             </div>
-          ) : null}
+          ) : (
+            <span className="text-[10px] font-semibold text-emerald-700">
+              {outOfStock ? '' : 'In Stock'}
+            </span>
+          )}
         </div>
       </div>
     </article>

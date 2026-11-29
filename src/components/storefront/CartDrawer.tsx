@@ -218,7 +218,7 @@ export function CartDrawer() {
               </span>
             </div>
             <p className="text-xs text-[#64748B]">
-              Coupons, delivery charges, and Cash on Delivery options apply at checkout.
+              Coupons, free delivery benefits, and instant secure checkout apply on the next step.
             </p>
             <div className="grid grid-cols-2 gap-3">
               <Link

@@ -82,7 +82,7 @@ export function QuickViewModal() {
           <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#115E59] bg-[#FFFDF7] border border-[#E5E7EB] px-2.5 py-1.5 rounded-lg">
             <Truck className="w-3.5 h-3.5 text-[#0F766E]" />
             {activeSalePrice >= settings.freeShippingThreshold
-              ? 'Free Delivery & Cash on Delivery Available'
+              ? 'Free Express Delivery & 7-Day Easy Returns'
               : 'Fast Pan-India Delivery & Easy Returns'}
           </p>
 

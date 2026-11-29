@@ -31,16 +31,16 @@ export const ASSET_IMAGES = {
 };
 
 export const POPULAR_SEARCHES = [
-  'Saree',
-  'Anarkali Kurta',
-  'Women Gown',
-  'Linen Shirt',
-  'Kids Toys',
-  'Wireless Mic UI7',
-  'ANC Earbuds',
-  'Ceramic Dinner Set',
-  'Vitamin C Serum',
-  'NCERT Books',
+  'Earbuds',
+  'Smart Watch',
+  'Power Bank',
+  'Bluetooth Speaker',
+  'Data Cable',
+  'Charging Adapter',
+  'Car Charger',
+  'Headphone',
+  'Neckband',
+  'Keyboard',
 ];
 
 export interface SubcategoryGroup {
@@ -70,7 +70,7 @@ export const ZEENKART_LANGUAGES = [
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   storeName: 'Zeenkart',
-  tagline: 'Shop Smart • Live Better — Lowest prices on Fashion, Home, Beauty, Books, Electronics & More.',
+  tagline: 'Shop Smart • Live Better — Lowest prices on Mobile Accessories, Audio, Smart Watches, Speakers, Car & Computer Gear.',
   logoUrl: ZEENKART_LOGO_URL,
   faviconUrl: ZEENKART_LOGO_URL,
   email: 'support@zeenkart.in',
@@ -80,19 +80,19 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   currency: 'INR',
   currencySymbol: '₹',
   announcementEnabled: true,
-  announcementText: '7 Days Easy Return · Cash on Delivery · Lowest Price Direct from Suppliers · Use code ZEEN10',
+  announcementText: '7 Days Easy Return · 100% Secure Online Payments · Lowest Wholesale Prices · Use code ZEEN10',
   freeShippingThreshold: 199,
   standardShippingFee: 0,
-  codEnabled: true,
+  codEnabled: false,
   codFee: 0,
   returnPolicy:
     '7-day easy return and replacement on all eligible orders. Free doorstep pickup and refund within 24 hours of quality check.',
   refundPolicy:
-    'Approved refunds are credited immediately to your Zeenkart Balance, UPI ID, or bank account within 24 hours of pickup.',
+    'Approved refunds are credited immediately to your original payment source, Zeenkart Balance, UPI ID, or bank account within 24 hours of pickup.',
   privacyPolicy:
     'Zeenkart collects only essential order, delivery, and contact details needed to fulfill purchases, provide shipment updates, and support returns.',
   termsConditions:
-    'All Zeenkart orders include verified supplier quality checks, free delivery on eligible items, and pan-India Cash on Delivery.',
+    'All Zeenkart orders include verified supplier quality checks, free delivery on eligible items, official GST billing, and 100% secure online payments.',
   footerNote: 'Zeenkart · Made with love for Bharat',
   socialLinks: {
     instagram: 'https://instagram.com',
@@ -100,9 +100,9 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
     twitter: 'https://x.com',
     facebook: 'https://facebook.com',
   },
-  seoTitle: 'Zeenkart — Smart Indian Shopping for Fashion, Home, Beauty, Books & Electronics',
+  seoTitle: 'Zeenkart — Smart Indian Shopping for Audio, Smartwatches, Mobile & Car Accessories',
   seoDescription:
-    'Shop Women Ethnic, Kurtis, Sarees, Western Wear, Men Fashion, Kids & Toys, Home & Kitchen, Beauty, Books, Pet Supplies, and Electronics on Zeenkart.',
+    'Shop Mobile Accessories, Earbuds, Smart Watches, Speakers, Computer Accessories, Car Chargers, Gaming & More at lowest prices on Zeenkart.',
   updatedAt: new Date().toISOString(),
 };
 

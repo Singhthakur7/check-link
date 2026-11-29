@@ -1017,8 +1017,21 @@ export function ZeenkartSplashAndModals() {
 
                 <p className="mt-4 text-center text-[11px] text-slate-400">
                   By continuing, you agree to Zeenkart’s{' '}
-                  <span className="font-semibold text-[#9F2089]">Terms & Conditions</span> and{' '}
-                  <span className="font-semibold text-[#9F2089]">Privacy Policy</span>
+                  <a
+                    href="/terms"
+                    onClick={() => setAuthSheetOpen(false)}
+                    className="font-semibold text-[#9F2089] hover:underline"
+                  >
+                    Terms &amp; Conditions
+                  </a>{' '}
+                  and{' '}
+                  <a
+                    href="/policy/privacy"
+                    onClick={() => setAuthSheetOpen(false)}
+                    className="font-semibold text-[#9F2089] hover:underline"
+                  >
+                    Privacy Policy
+                  </a>
                 </p>
               </div>
             )}

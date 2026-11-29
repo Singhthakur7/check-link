@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
-  Banknote,
   CheckCircle2,
   CreditCard,
   Lock,
@@ -129,7 +128,7 @@ export function CheckoutPage() {
   const [customerNotes, setCustomerNotes] = useState('');
   const [saveAddress, setSaveAddress] = useState(true);
 
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('online_pending');
+  const paymentMethod: PaymentMethod = 'online_pending';
   const [serverKeyId, setServerKeyId] = useState<string>('');
   const [couponInput, setCouponInput] = useState(prefilledCode);
   const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
@@ -155,7 +154,7 @@ export function CheckoutPage() {
   useDocumentSeo({
     title: `Secure Checkout — ${settings.storeName}`,
     description:
-      'Complete your Zeenkart order with Razorpay UPI/Cards or Cash on Delivery and instant tracking.',
+      'Complete your Zeenkart order securely with UPI, Google Pay, PhonePe, Cards, or NetBanking and instant order tracking.',
   });
 
   useEffect(() => {
@@ -230,8 +229,7 @@ export function CheckoutPage() {
 
   const qualifiesFreeShip = freeShippingCoupon || cartSubtotal >= settings.freeShippingThreshold;
   const shippingCharge = qualifiesFreeShip ? 0 : settings.standardShippingFee;
-  const codExtra = paymentMethod === 'cod' ? settings.codFee || 0 : 0;
-  const finalTotal = Math.max(0, cartSubtotal - couponDiscount + shippingCharge + codExtra);
+  const finalTotal = Math.max(0, cartSubtotal - couponDiscount + shippingCharge);
 
   const handleGoogleSignIn = async () => {
     setSigningIn(true);
@@ -327,28 +325,13 @@ export function CheckoutPage() {
     if (!/^[1-9][0-9]{5}$/.test(pinCode.trim()))
       return setFormError('Please enter a valid 6-digit Indian PIN code.');
 
-    // Flow 1: Cash on Delivery (COD)
-    if (paymentMethod === 'cod') {
-      setPlacingOrder(true);
-      try {
-        await finalizeOrderInFirestore();
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Unable to save your order. Please retry.';
-        setFormError(msg);
-        showToast(msg, 'error');
-      } finally {
-        setPlacingOrder(false);
-      }
-      return;
-    }
-
-    // Flow 2: Razorpay Online Payment Gateway (UPI, Google Pay, PhonePe, Paytm, Cards, NetBanking)
+    // Secure Online Payment Gateway Flow (UPI, Google Pay, PhonePe, Paytm, Cards, NetBanking)
     setPlacingOrder(true);
     try {
       const sdkReady = await loadRazorpayCheckoutScript();
       if (!sdkReady || !window.Razorpay) {
         throw new Error(
-          'Unable to load Razorpay Checkout SDK. Please check your internet connection or select Cash on Delivery.'
+          'Unable to load the secure payment gateway. Please check your internet connection and try again.'
         );
       }
 
@@ -419,7 +402,7 @@ export function CheckoutPage() {
         modal: {
           ondismiss: () => {
             setPlacingOrder(false);
-            showToast('Razorpay payment window closed. You can retry anytime.', 'info');
+            showToast('Payment window closed. You can retry anytime.', 'info');
           },
         },
         handler: async (response: RazorpaySuccessResponse) => {
@@ -441,7 +424,7 @@ export function CheckoutPage() {
                 }>(verifyRes);
 
                 if (verifyRes.ok && verifyData && verifyData.verified === false) {
-                  throw new Error(verifyData.error || 'Razorpay payment verification failed.');
+                  throw new Error(verifyData.error || 'Payment verification failed.');
                 }
               } catch (innerErr) {
                 if (
@@ -454,8 +437,8 @@ export function CheckoutPage() {
             }
 
             const paymentRef = response.razorpay_order_id
-              ? `Razorpay Payment ID: ${response.razorpay_payment_id} (Order: ${response.razorpay_order_id})`
-              : `Razorpay Payment ID: ${response.razorpay_payment_id}`;
+              ? `Online Payment ID: ${response.razorpay_payment_id} (Order: ${response.razorpay_order_id})`
+              : `Online Payment ID: ${response.razorpay_payment_id}`;
 
             await finalizeOrderInFirestore(paymentRef);
           } catch (verifyErr) {
@@ -476,14 +459,14 @@ export function CheckoutPage() {
       rzp.on('payment.failed', (failRes) => {
         setPlacingOrder(false);
         const desc =
-          failRes?.error?.description || 'Razorpay payment failed. Please try another method.';
+          failRes?.error?.description || 'Payment failed. Please try another payment method.';
         setFormError(desc);
         showToast(desc, 'error');
       });
 
       rzp.open();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to initialize Razorpay payment.';
+      const msg = err instanceof Error ? err.message : 'Unable to initialize online payment.';
       setFormError(msg);
       showToast(msg, 'error');
       setPlacingOrder(false);
@@ -771,79 +754,41 @@ export function CheckoutPage() {
             )}
           </div>
 
-          {/* Payment Method */}
+          {/* Payment Method (100% Prepaid Online Only — No COD) */}
           <div className="p-5 sm:p-6 rounded-2xl border border-[#E5E7EB] bg-white space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-[#1F2937]">Select Payment Method</h2>
+              <h2 className="text-base font-bold text-[#1F2937]">Payment Method</h2>
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-bold text-[#038D63]">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                Razorpay Secured
+                100% Secure Payment
               </span>
             </div>
 
             <div className="space-y-3">
-              {/* Method 1: Razorpay Online Gateway */}
-              <label
-                className={`flex items-start gap-3.5 p-4 rounded-xl border cursor-pointer transition-colors ${
-                  paymentMethod === 'online_pending'
-                    ? 'border-[#9F2089] bg-[#FDF2F8] ring-1 ring-[#9F2089]'
-                    : 'border-[#E5E7EB] hover:border-[#9F2089]/60'
-                }`}
-              >
+              <div className="flex items-start gap-3.5 p-4 rounded-xl border border-[#9F2089] bg-[#FDF2F8] ring-1 ring-[#9F2089]">
                 <input
                   type="radio"
                   name="paymentMethod"
-                  checked={paymentMethod === 'online_pending'}
-                  onChange={() => setPaymentMethod('online_pending')}
+                  checked
+                  readOnly
                   className="mt-1 accent-[#9F2089]"
                 />
                 <CreditCard className="w-5 h-5 text-[#9F2089] shrink-0 mt-0.5" />
                 <div className="flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-sm font-bold text-[#1F2937]">
-                      Pay Online via Razorpay (UPI, Google Pay, PhonePe, Cards, NetBanking)
+                      Online Payment (UPI, Google Pay, PhonePe, Cards &amp; NetBanking)
                     </p>
                     <span className="rounded bg-[#038D63] px-1.5 py-0.5 text-[10px] font-bold text-white">
-                      FASTEST
+                      INSTANT CONFIRMATION
                     </span>
                   </div>
                   <p className="text-xs text-[#64748B] mt-1">
-                    Instant payment via Razorpay Checkout (UPI, Google Pay, PhonePe, Paytm, Debit &amp;
-                    Credit Cards, NetBanking).
+                    Pay safely using UPI, Google Pay, PhonePe, Paytm, Visa/Mastercard/RuPay Debit
+                    &amp; Credit Cards, or NetBanking.
                   </p>
                 </div>
-              </label>
-
-              {/* Method 2: Cash on Delivery (COD) */}
-              {settings.codEnabled !== false && (
-                <label
-                  className={`flex items-start gap-3.5 p-4 rounded-xl border cursor-pointer transition-colors ${
-                    paymentMethod === 'cod'
-                      ? 'border-[#9F2089] bg-[#FDF2F8] ring-1 ring-[#9F2089]'
-                      : 'border-[#E5E7EB] hover:border-[#9F2089]/60'
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="paymentMethod"
-                    checked={paymentMethod === 'cod'}
-                    onChange={() => setPaymentMethod('cod')}
-                    className="mt-1 accent-[#9F2089]"
-                  />
-                  <Banknote className="w-5 h-5 text-[#9F2089] shrink-0 mt-0.5" />
-                  <div className="flex-1">
-                    <p className="text-sm font-bold text-[#1F2937]">
-                      Cash on Delivery (COD)
-                      {settings.codFee
-                        ? ` (+${formatCurrency(settings.codFee, settings.currencySymbol)})`
-                        : ' · ₹0 Extra Fee'}
-                    </p>
-                    <p className="text-xs text-[#64748B] mt-0.5">
-                      Pay in cash or UPI directly to the courier partner upon doorstep delivery.
-                    </p>
-                  </div>
-                </label>
-              )}
+              </div>
             </div>
           </div>
         </div>
@@ -931,9 +876,9 @@ export function CheckoutPage() {
             <div className="flex justify-between text-[#64748B]">
               <span>Delivery</span>
               <span className="font-semibold text-[#0F766E] tabular-nums">
-                {shippingCharge + codExtra === 0
+                {shippingCharge === 0
                   ? 'Free'
-                  : formatCurrency(shippingCharge + codExtra, settings.currencySymbol)}
+                  : formatCurrency(shippingCharge, settings.currencySymbol)}
               </span>
             </div>
             <div className="flex justify-between pt-3 border-t border-[#E5E7EB] text-lg font-bold text-[#1F2937]">
@@ -950,15 +895,13 @@ export function CheckoutPage() {
             className="w-full py-3.5 px-5 bg-[#9F2089] text-white text-sm font-bold rounded-xl hover:bg-[#7A1668] transition-colors disabled:opacity-50 shadow-md"
           >
             {placingOrder
-              ? 'Processing Razorpay / Order...'
-              : paymentMethod === 'cod'
-                ? `Place COD Order (${formatCurrency(finalTotal, settings.currencySymbol)})`
-                : `Pay with Razorpay (${formatCurrency(finalTotal, settings.currencySymbol)})`}
+              ? 'Opening Secure Payment Gateway...'
+              : `Pay Now (${formatCurrency(finalTotal, settings.currencySymbol)})`}
           </button>
 
           <p className="flex items-center justify-center gap-1.5 text-[11px] text-[#64748B]">
             <ShieldCheck className="w-3.5 h-3.5 text-[#038D63]" />
-            Razorpay 256-bit SSL encryption &amp; 7-Day Easy Returns guaranteed
+            256-bit SSL encrypted checkout &amp; 7-Day Easy Returns guaranteed
           </p>
 
           <p className="text-center text-[11px] text-[#64748B] leading-relaxed">

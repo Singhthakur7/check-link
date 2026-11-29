@@ -253,7 +253,7 @@ export function OrdersPage() {
       discount: 0,
       shippingCharge: 0,
       total: unitPrice,
-      paymentMethod: idx === 0 ? 'online_pending' : 'cod',
+      paymentMethod: 'online_pending',
       paymentStatus: idx === 0 ? 'paid' : 'refunded',
       status: idx === 0 ? 'delivered' : 'cancelled',
       trackingNumber: `ZEX194711955${idx}IN`,
@@ -350,7 +350,7 @@ export function OrdersPage() {
                 : 'No orders placed yet'}
             </h3>
             <p className="mt-1 text-xs text-slate-500 max-w-sm mx-auto">
-              Shop across all categories on Zeenkart with Free Delivery, Cash on Delivery, GST Tax Invoices, and 7 Days Easy Returns.
+              Shop across all categories on Zeenkart with Free Delivery, 100% Secure Online Payments, GST Tax Invoices, and 7 Days Easy Returns.
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2.5">
               {statusFilter !== 'all' && (

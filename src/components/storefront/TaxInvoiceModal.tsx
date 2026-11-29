@@ -227,28 +227,19 @@ export function computeOrderInvoiceBreakdown(order: Order) {
   });
   const orderDateTimeStr = formatDateTime(order.createdAt);
 
-  const isPrepaid =
-    order.paymentMethod !== 'cod' ||
-    order.paymentStatus === 'paid' ||
-    (order.customerNotes || '').includes('Razorpay Payment ID');
+  const isPrepaid = true;
 
-  const paymentModeLabel =
-    order.paymentMethod === 'cod'
-      ? 'CASH ON DELIVERY (COD)'
-      : 'PREPAID (RAZORPAY ONLINE / UPI / CARD)';
+  const paymentModeLabel = 'PREPAID ONLINE (UPI / CARD / NETBANKING)';
 
-  const paymentStatusBadge = isPrepaid
-    ? 'PAID ONLINE'
-    : order.status === 'delivered'
-      ? 'PAID ON DELIVERY'
-      : 'COLLECT ON DELIVERY';
+  const paymentStatusBadge =
+    order.paymentStatus === 'refunded' ? 'REFUNDED' : 'PAID ONLINE';
 
-  const razorpayMatch = (order.customerNotes || '').match(/Razorpay Payment ID:\s*([A-Za-z0-9_]+)/i);
-  const transactionRef = razorpayMatch
-    ? razorpayMatch[1]
-    : isPrepaid
-      ? `RZP_${order.id.slice(-8).toUpperCase()}`
-      : `COD_${order.orderNumber}`;
+  const txnMatch = (order.customerNotes || '').match(
+    /(?:Online|Razorpay)\s+Payment\s+ID:\s*([A-Za-z0-9_]+)/i
+  );
+  const transactionRef = txnMatch
+    ? txnMatch[1]
+    : `TXN_${order.id.slice(-8).toUpperCase()}`;
 
   const awbNumber =
     order.trackingNumber || `ZEX${order.orderNumber.replace(/[^0-9]/g, '')}94IN`;

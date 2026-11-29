@@ -204,7 +204,7 @@ export function WalletPage() {
                     </div>
                   ) : (
                     <p className="text-xs text-slate-500">
-                      Add bank account for Cash on Delivery refunds
+                      Add bank account for instant order refunds
                     </p>
                   )}
                 </div>
@@ -293,10 +293,7 @@ export function WalletPage() {
                             : `Order Payment · ${order.orderNumber}`}
                         </p>
                         <p className="text-[11px] text-slate-500 mt-0.5">
-                          {formatDateTime(order.createdAt)} ·{' '}
-                          {order.paymentMethod === 'cod'
-                            ? 'Cash on Delivery'
-                            : `UPI (${userExtras.upiId})`}
+                          {formatDateTime(order.createdAt)} · Online Payment ({userExtras.upiId || 'UPI / Card'})
                         </p>
                       </div>
                     </div>

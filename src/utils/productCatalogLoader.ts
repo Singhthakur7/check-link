@@ -33,30 +33,53 @@ export interface RawJsonProduct {
 }
 
 export function formatCategoryLabel(raw: string): string {
-  const cleaned = (raw || '').trim();
+  const cleaned = (raw || '')
+    .trim()
+    .replace(/\s*\/\s*/g, ' / ')
+    .replace(/\s+/g, ' ');
   if (!cleaned) return 'General';
-  // Preserve uppercase acronyms like TWS, LED, USB, FHD, HD, ANC
+  const ACRONYMS = new Set(['TWS', 'LED', 'USB', 'FHD', 'HD', 'ANC', 'CCTV', 'OTG', 'BT', 'PC', 'TV', 'AC', 'DC', 'AUX', 'HDMI', 'RGB', 'PD', 'QC']);
   return cleaned
     .split(/\s+/)
     .map((word) => {
-      if (word.length <= 4 && word === word.toUpperCase() && /[A-Z]/.test(word)) {
+      if (word === '/' || word === '&' || word === '-') return word;
+      const upper = word.toUpperCase();
+      if (ACRONYMS.has(upper)) return upper;
+      if (word.length <= 4 && word === upper && /[A-Z]/.test(word)) {
         return word;
       }
-      return word.charAt(0).toUpperCase() + word.slice(1);
+      return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
     })
     .join(' ');
 }
 
-export function stripHtmlAndMarkdown(input: string): string {
+export function cleanRawTextArtifacts(input: string): string {
   if (!input) return '';
   return input
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\|[^\n]+\|/g, ' ')
-    .replace(/^[#*\->+\s]+/gm, '')
-    .replace(/\*\*([^*]+)\*\*/g, '$1')
-    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;|&rsquo;|&lsquo;/g, "'")
+    .replace(/&ldquo;|&rdquo;/g, '"')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&ndash;|&mdash;/g, '–')
+    .replace(/\\([[\].,\-+()*!_:&/#~\\])/g, '$1')
+    .replace(/\uFFFD+/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+export function stripHtmlAndMarkdown(input: string): string {
+  if (!input) return '';
+  return cleanRawTextArtifacts(
+    input
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\|[^\n]+\|/g, ' ')
+      .replace(/^[#*\->+\s]+/gm, '')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/\*([^*]+)\*/g, '$1')
+  );
 }
 
 function extractHighlightsFromDescription(description: string): string[] {
@@ -76,8 +99,9 @@ function extractHighlightsFromDescription(description: string): string[] {
 
   if (highlights.length > 0) return highlights;
 
-  // Extract Markdown bullet lines (* or -)
-  const lines = description.split(/\r?\n/);
+  // Extract Markdown bullet lines (* or -) including inline "* [" patterns
+  const normalizedDesc = description.replace(/\s*\*\s+(?=\[|[A-Z])/g, '\n* ');
+  const lines = normalizedDesc.split(/\r?\n/);
   for (const line of lines) {
     const trimmed = line.trim();
     if (/^[*-]\s+/.test(trimmed)) {
@@ -94,7 +118,7 @@ function extractHighlightsFromDescription(description: string): string[] {
 
 export function normalizeRawJsonProduct(raw: RawJsonProduct, index: number): Product {
   const id = String(raw.id || `prod_${index}`).trim();
-  const name = String(raw.name || 'Zeenkart Product').trim();
+  const name = cleanRawTextArtifacts(String(raw.name || 'Zeenkart Product'));
   const rawSlug = String(raw.slug || '').trim();
   const slug = rawSlug || `${slugify(name)}-${id.slice(-6)}` || id;
 
@@ -105,9 +129,9 @@ export function normalizeRawJsonProduct(raw: RawJsonProduct, index: number): Pro
     .trim()
     .replace(/\s+/g, ' ');
 
-  const parentCategory = formatCategoryLabel(rawParentCat.toLowerCase());
-  const category = formatCategoryLabel(rawSubCat.toLowerCase());
-  const categoryId = slugify(rawParentCat.toLowerCase()) || 'general';
+  const parentCategory = formatCategoryLabel(rawParentCat);
+  const category = formatCategoryLabel(rawSubCat);
+  const categoryId = slugify(parentCategory.toLowerCase()) || 'general';
 
   const sellingPriceNum = Number(raw.sellingPrice ?? raw.salePrice ?? raw.regularPrice ?? raw.price ?? 0);
   const regularPriceNum = Number(raw.regularPrice ?? raw.price ?? raw.sellingPrice ?? raw.salePrice ?? 0);

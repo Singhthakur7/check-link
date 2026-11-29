@@ -10,8 +10,17 @@ function decodeHtmlEntities(text: string): string {
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, ' ');
+    .replace(/&#39;|&apos;|&rsquo;|&lsquo;/g, "'")
+    .replace(/&ldquo;|&rdquo;/g, '"')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&ndash;|&mdash;/g, '–')
+    .replace(/&#(\d+);/g, (_, num) => {
+      const code = Number(num);
+      return Number.isFinite(code) && code > 31 ? String.fromCharCode(code) : '';
+    })
+    // Unescape Markdown backslash-escaped characters like \[POWERFUL\], 15\.3, \-, \+
+    .replace(/\\([[\].,\-+()*!_:&/#~\\])/g, '$1')
+    .replace(/\uFFFD+/g, '');
 }
 
 function stripTags(html: string): string {
@@ -26,10 +35,12 @@ function renderInlineTokens(rawText: string): React.ReactNode[] {
   const cleaned = decodeHtmlEntities(
     rawText
       .replace(/<\/?(?:strong|b)[^>]*>/gi, '**')
-      .replace(/<\/?(?:em|i)[^>]*>/gi, '*')
+      .replace(/<\/?(?:em|i)[^>]*>/gi, '')
       .replace(/<br\s*\/?>/gi, '\n')
       .replace(/<[^>]+>/g, '')
-  );
+  )
+    // Highlight [FEATURE TITLE]: pattern neatly by making it bold
+    .replace(/^\[([^\]]+)\]\s*:/, '**$1:**');
 
   // Split by **bold** tokens
   const parts = cleaned.split(/(\*\*[^*]+\*\*)/g);
@@ -62,9 +73,13 @@ function parseHtmlAndMarkdownToBlocks(rawInput: string): BlockNode[] {
     .replace(/<h3[^>]*>([\s\S]*?)<\/h3>/gi, '\n### $1\n')
     .replace(/<h4[^>]*>([\s\S]*?)<\/h4>/gi, '\n### $1\n')
     .replace(/<li[^>]*>([\s\S]*?)<\/li>/gi, '\n* $1\n')
-    .replace(/<\/?(?:ul|ol)[^>]*>/gi, '\n')
+    .replace(/<\/?(?:ul|ol|div|section|article|span)[^>]*>/gi, '\n')
     .replace(/<p[^>]*>([\s\S]*?)<\/p>/gi, '\n$1\n')
-    .replace(/<br\s*\/?>/gi, '\n');
+    .replace(/<br\s*\/?>/gi, '\n')
+    // Separate headings glued directly onto bullets (e.g. "## About this item* \[POWERFUL...")
+    .replace(/(#{1,3}\s+[^\n*]+?)\s*\*\s+/g, '$1\n* ')
+    // Separate inline bullets glued together (e.g. "...go\.* \[COMPACT...")
+    .replace(/([.!?])\s*\*\s+(?=\\?\[|[A-Z])/g, '$1\n* ');
 
   // Convert HTML <table>...</table> into Markdown pipe tables if present
   normalized = normalized.replace(/<table[^>]*>([\s\S]*?)<\/table>/gi, (_, tableInner: string) => {

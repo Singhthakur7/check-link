@@ -42,7 +42,7 @@ const ZEENKART_TERMS_SECTIONS: TermsClause[] = [
       'These Terms & Conditions govern your access to and use of the Zeenkart shopping website, mobile web app, and buyer/seller services operated by Zeenkart Commerce India Private Limited.',
     points: [
       'By browsing, registering an account, adding items to your cart, or placing an order on Zeenkart, you agree to be legally bound by these Terms & Conditions and all linked store policies.',
-      'Zeenkart operates as a value-first Indian e-commerce platform offering fashion, ethnic wear, men’s & kids’ apparel, footwear, electronics, wireless microphones, home & kitchen essentials, beauty products, and lifestyle accessories.',
+      'Zeenkart operates as a value-first Indian e-commerce platform offering Mobile Accessories, Audio (Earbuds, Headphones, Neckbands), Smart Watches, Bluetooth Speakers, Computer & Car Accessories, Gaming Gear, Storage Devices, and Smart Electronics.',
       'We reserve the right to update these terms periodically to reflect new shopping features, regulatory updates, or payment security enhancements. The latest revision date is always displayed at the top of this page.',
     ],
   },
@@ -75,16 +75,16 @@ const ZEENKART_TERMS_SECTIONS: TermsClause[] = [
     ],
   },
   {
-    id: 'payments-razorpay-cod',
+    id: 'payments-online',
     number: '04',
-    title: 'Payments — Razorpay Online Gateway & Cash on Delivery (COD)',
-    titleHi: 'पेमेंट नियम — Razorpay ऑनलाइन पेमेंट और कैश ऑन डिलीवरी (COD)',
+    title: 'Payments — 100% Secure Prepaid Online Payment Only',
+    titleHi: 'पेमेंट नियम — 100% सुरक्षित ऑनलाइन पेमेंट (UPI, कार्ड और नेटबैंकिंग)',
     summary:
-      'Zeenkart provides 256-bit SSL encrypted online payments powered by Razorpay alongside pan-India Cash on Delivery (COD).',
+      'Zeenkart operates exclusively on 100% Secure Prepaid Online Payments with 256-bit SSL encryption. Cash on Delivery (COD) is not offered on Zeenkart.',
     points: [
-      'Online Prepaid Orders: Customers can pay securely via Razorpay using UPI (Google Pay, PhonePe, Paytm, BHIM), Visa/Mastercard/RuPay Debit & Credit Cards, NetBanking, and Wallets.',
-      'Payment Verification: All online transactions are verified via cryptographic payment signatures and recorded with a unique Razorpay Payment Reference ID on your order and GST Tax Invoice.',
-      'Cash on Delivery (COD): Eligible PIN codes across India support doorstep COD where you can pay in cash or via UPI QR directly to our delivery partner at the time of receiving your package.',
+      'Online Prepaid Orders Only: Customers can pay securely online using UPI (Google Pay, PhonePe, Paytm, BHIM), Visa/Mastercard/RuPay Debit & Credit Cards, NetBanking, and supported digital wallets.',
+      'No Cash on Delivery: To ensure fastest dispatch, authentic factory-direct pricing, and zero fake-order cancellations, Cash on Delivery (COD) is permanently disabled across the platform.',
+      'Payment Verification: All online transactions are verified via cryptographic payment signatures and recorded with a unique Online Payment Reference ID on your order and official GST Tax Invoice.',
       'Zeenkart never asks for your UPI PIN, ATM PIN, CVV, or bank OTP over phone calls or WhatsApp. Please do not share sensitive banking credentials with anyone.',
     ],
   },
@@ -136,8 +136,8 @@ const ZEENKART_TERMS_SECTIONS: TermsClause[] = [
     summary:
       'Refunds for cancelled or returned orders are initiated within 24 hours of pickup verification.',
     points: [
-      'For Prepaid (Razorpay) orders, refunds are credited directly back to your original payment method (UPI, Bank Account, or Card) or to your Zeenkart Wallet Balance as per your preference.',
-      'For Cash on Delivery (COD) orders, refunds are transferred instantly to your verified UPI ID or Bank Account saved under Account → Bank & UPI Details.',
+      'For all Prepaid Online orders, approved refunds are credited directly back to your original payment method (UPI, Bank Account, or Card) or to your Zeenkart Wallet Balance as per your preference.',
+      'Customers may also save a verified UPI ID or Bank Account under Account → Bank & UPI Details for instant refund transfers.',
       'You can track the real-time refund amount and settlement status directly on the My Orders and Zeenkart Wallet screens.',
     ],
   },
@@ -217,7 +217,7 @@ export function PolicyPage({ defaultType }: { defaultType?: string } = {}) {
       body: [
         `${settings.storeName} is a modern Indian shopping platform connecting trusted regional artisans, apparel studios, electronics makers, and home essentials directly with shoppers across the country.`,
         'Every item in our catalog goes through multi-stage quality verification before dispatch, ensuring accurate sizing, durable materials, official GST billing, and reliable packaging.',
-        'Whether you are shopping for festive kurtas, wireless studio microphones, stoneware dining sets, or daily skincare, we back every order with transparent pricing, Razorpay buyer protection, and 7-day easy returns.',
+        'Whether you are shopping for wireless earbuds, smart watches, fast power banks, Bluetooth speakers, or car and computer accessories, we back every order with transparent pricing, 256-bit SSL encrypted online checkout, and 7-day easy returns.',
       ],
     },
     help: {
@@ -225,7 +225,7 @@ export function PolicyPage({ defaultType }: { defaultType?: string } = {}) {
       subtitle: 'Fast resolution for orders, GST bills, returns, and account queries.',
       body: [
         `Need help with an existing order or want to download your GST Tax Invoice? Head to the My Orders or Track Order page and click "Download Bill PDF" or "View Bill" for an instant A4 Tax Invoice.`,
-        `For return requests, size exchanges, or payment inquiries, reach our customer support team at ${supportEmail} or call ${supportPhone} between 9:00 AM and 8:00 PM IST (Monday to Saturday).`,
+        `For return requests, replacements, or payment inquiries, reach our customer support team at ${supportEmail} or call ${supportPhone} between 9:00 AM and 8:00 PM IST (Monday to Saturday).`,
         'Refunds for prepaid orders are initiated within 24 hours of return pickup confirmation and reflect in your original payment source or Zeenkart Wallet within 3–5 business days.',
       ],
     },
@@ -233,9 +233,9 @@ export function PolicyPage({ defaultType }: { defaultType?: string } = {}) {
       title: '7-Day Easy Return & Refund Policy',
       subtitle: 'Simple, transparent returns with doorstep reverse pickup across India.',
       body: [
-        'Most items purchased on Zeenkart are eligible for a no-questions-asked return or size exchange within 7 days of delivery, provided the product is unused, unwashed, and retains all original tags, invoice, and packaging.',
-        'Once our courier partner completes the doorstep return pickup and quality check, your refund is processed within 24 hours to your original payment source, verified UPI ID, or Zeenkart Balance.',
-        'For Cash on Delivery orders, refunds are transferred via instant UPI or NEFT bank transfer to the bank/UPI details saved in your Zeenkart Account.',
+        'Most items purchased on Zeenkart are eligible for a no-questions-asked return or replacement within 7 days of delivery, provided the product is unused and retains all original boxes, accessories, invoice, and packaging.',
+        'Once our courier partner completes the doorstep return pickup and quality check, your refund is processed within 24 hours directly to your original payment source, verified UPI ID, or Zeenkart Balance.',
+        'You can monitor live return pickup and refund settlement updates inside the My Orders and Wallet sections of your Zeenkart account.',
       ],
     },
     shipping: {
@@ -243,7 +243,7 @@ export function PolicyPage({ defaultType }: { defaultType?: string } = {}) {
       subtitle: 'Reliable doorstep delivery across 26,000+ Indian PIN codes.',
       body: [
         `Orders above ₹${settings.freeShippingThreshold.toLocaleString('en-IN')} qualify for Free Standard Delivery across India. Orders below that threshold carry a flat shipping fee of ₹${settings.standardShippingFee}.`,
-        'Verified orders are packed and handed over to our logistics partners within 24–48 hours. Metro deliveries typically arrive in 2–4 business days, and Tier-2/3 towns in 4–7 business days.',
+        'Verified prepaid orders are packed and handed over to our logistics partners within 24–48 hours. Metro deliveries typically arrive in 2–4 business days, and Tier-2/3 towns in 4–7 business days.',
         'Real-time AWB tracking numbers and downloadable GST Tax Invoices are updated in your Order Tracking dashboard as soon as your package leaves our fulfillment center.',
       ],
     },
@@ -252,7 +252,7 @@ export function PolicyPage({ defaultType }: { defaultType?: string } = {}) {
       subtitle: 'Your personal data and payment security come first.',
       body: [
         'We collect only the information required to fulfill your orders, issue compliant GST tax invoices, synchronize your cart across devices, and provide customer support (such as your name, email address, phone number, and delivery address).',
-        'All online payments are processed via 256-bit SSL encrypted Razorpay gateways. Zeenkart never stores your raw credit/debit card numbers, CVV, or UPI PINs.',
+        'All online payments are processed via 256-bit SSL encrypted PCI-DSS compliant payment gateways. Zeenkart never stores your raw credit/debit card numbers, CVV, or UPI PINs.',
         'We never sell your personal contact details to third-party marketing agencies. Delivery details are shared solely with verified courier partners for shipping your order.',
       ],
     },
@@ -387,8 +387,8 @@ export function PolicyPage({ defaultType }: { defaultType?: string } = {}) {
                   <p className="text-xs sm:text-sm text-teal-100 leading-relaxed">
                     Welcome to <strong>Zeenkart</strong>. These Terms &amp; Conditions govern your
                     use of the Zeenkart website and mobile shopping platform, including product
-                    orders, Razorpay online payments, Cash on Delivery (COD), official GST Tax
-                    Invoices, and our 7-Day Easy Return guarantee.
+                    orders, 100% secure prepaid online payments, official GST Tax Invoices, and our
+                    7-Day Easy Return guarantee.
                   </p>
                   <div className="pt-1 flex flex-wrap items-center gap-4 text-[11px] text-teal-200 font-mono">
                     <span>Effective Date: 28 November 2026</span>
@@ -431,7 +431,7 @@ export function PolicyPage({ defaultType }: { defaultType?: string } = {}) {
                 {
                   icon: <FileText className="w-5 h-5 text-[#9F2089]" />,
                   title: 'Official GST Bill PDF',
-                  desc: 'Amazon/Meesho style tax invoice on every order',
+                  desc: 'Standard retail tax invoice on every order',
                 },
                 {
                   icon: <RotateCcw className="w-5 h-5 text-[#0F766E]" />,
@@ -440,8 +440,8 @@ export function PolicyPage({ defaultType }: { defaultType?: string } = {}) {
                 },
                 {
                   icon: <CreditCard className="w-5 h-5 text-[#9F2089]" />,
-                  title: 'Razorpay & COD',
-                  desc: '256-bit SSL UPI/Cards & pan-India Cash on Delivery',
+                  title: '100% Online Prepaid',
+                  desc: '256-bit SSL UPI, Google Pay, PhonePe, Cards & NetBanking',
                 },
               ].map((item, idx) => (
                 <div

@@ -539,12 +539,13 @@ export async function placeOrderAtomic(input: CreateOrderInput): Promise<Order> 
       const qualifiesFreeShipping =
         freeShippingFromCoupon || verifiedSubtotal >= input.settings.freeShippingThreshold;
       const shippingCharge = qualifiesFreeShipping ? 0 : input.settings.standardShippingFee;
-      const codExtra = input.paymentMethod === 'cod' ? input.settings.codFee || 0 : 0;
-      const total = Math.max(0, verifiedSubtotal - discount + shippingCharge + codExtra);
+      const total = Math.max(0, verifiedSubtotal - discount + shippingCharge);
 
-      const hasVerifiedRazorpay =
-        input.paymentMethod !== 'cod' &&
-        Boolean(input.customerNotes && input.customerNotes.includes('Razorpay Payment ID:'));
+      const hasVerifiedOnlinePayment = Boolean(
+        input.customerNotes &&
+          (input.customerNotes.includes('Online Payment ID:') ||
+            input.customerNotes.includes('Razorpay Payment ID:'))
+      );
 
       const orderPayload: Order = {
         id: orderId,
@@ -567,10 +568,10 @@ export async function placeOrderAtomic(input: CreateOrderInput): Promise<Order> 
         subtotal: verifiedSubtotal,
         discount,
         ...(appliedCode ? { couponCode: appliedCode } : {}),
-        shippingCharge: shippingCharge + codExtra,
+        shippingCharge,
         total,
-        paymentMethod: input.paymentMethod,
-        paymentStatus: hasVerifiedRazorpay ? 'paid' : 'pending',
+        paymentMethod: 'online_pending',
+        paymentStatus: hasVerifiedOnlinePayment ? 'paid' : 'pending',
         status: 'placed',
         ...(input.customerNotes?.trim()
           ? { customerNotes: input.customerNotes.trim().slice(0, 500) }
@@ -579,12 +580,9 @@ export async function placeOrderAtomic(input: CreateOrderInput): Promise<Order> 
           {
             status: 'placed',
             timestamp: nowIso,
-            note:
-              input.paymentMethod === 'cod'
-                ? 'Order placed with Cash on Delivery'
-                : hasVerifiedRazorpay
-                  ? 'Order placed & payment verified via Razorpay Online Gateway'
-                  : 'Order created — Awaiting verified online payment gateway confirmation',
+            note: hasVerifiedOnlinePayment
+              ? 'Order placed & payment verified via Secure Online Payment'
+              : 'Order created — Awaiting verified online payment confirmation',
           },
         ],
         createdAt: serverTimestamp(),

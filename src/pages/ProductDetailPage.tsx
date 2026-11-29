@@ -540,7 +540,7 @@ export function ProductDetailPage() {
                   }}
                   className="w-full h-12 text-sm font-bold text-white bg-[#9F2089] rounded-xl hover:bg-[#7A1668] shadow-sm transition-colors disabled:opacity-50"
                 >
-                  Buy Now — Cash on Delivery Available
+                  Buy Now — Instant Secure Checkout
                 </button>
               </div>
 
@@ -548,7 +548,7 @@ export function ProductDetailPage() {
               <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] space-y-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-[#1F2937]">
                   <MapPin className="w-4 h-4 text-[#9F2089]" />
-                  Check Delivery &amp; COD Availability
+                  Check PIN Code Delivery Availability
                 </div>
                 <form onSubmit={handleCheckPinCode} className="flex gap-2">
                   <input
@@ -581,8 +581,8 @@ export function ProductDetailPage() {
                           Deliverable to {pinResult.pinCode} · {pinResult.zone}
                         </p>
                         <p className="text-[#1F2937]">
-                          Estimated delivery: <strong>{pinResult.estimatedRange}</strong> ·{' '}
-                          {pinResult.codAvailable ? 'Cash on Delivery available' : 'Prepaid only'}
+                          Estimated delivery: <strong>{pinResult.estimatedRange}</strong> · Express
+                          Prepaid Delivery available
                         </p>
                       </div>
                     ) : (
