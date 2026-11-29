@@ -530,7 +530,7 @@ export function CheckoutPage() {
               Sign in required to place your Zeenkart order
             </p>
             <p className="text-xs text-[#64748B] mt-1">
-              Sign in with Google, Email, or Mobile OTP so your order and live tracking stay saved
+              Sign in with Google or Email &amp; Password so your order and live tracking stay saved
               to your account.
             </p>
           </div>
@@ -547,7 +547,7 @@ export function CheckoutPage() {
               to="/login?redirect=/checkout"
               className="px-4 py-2.5 border border-[#0F766E] bg-white text-[#0F766E] text-xs font-semibold rounded-lg hover:bg-[#D1FAE5]/40"
             >
-              Phone OTP / Email Login
+              Email &amp; Password Login
             </Link>
           </div>
         </div>

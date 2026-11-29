@@ -14,7 +14,6 @@ import {
   Package,
   Scale,
   Search,
-  Shield,
   ShoppingCart,
   Sparkles,
   TrendingUp,
@@ -61,7 +60,7 @@ export function Header() {
     setAuthSheetOpen,
     replayOnboarding,
   } = useStore();
-  const { user, profile, isAdmin } = useAuth();
+  const { user, profile } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -450,16 +449,6 @@ export function Header() {
             </span>
           </button>
 
-          {isAdmin && (
-            <Link
-              to="/admin"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-white bg-[#0F766E] border border-[#0F766E] rounded-lg hover:bg-[#115E59] shadow-2xs"
-            >
-              <Shield className="w-3.5 h-3.5" />
-              <span>Admin</span>
-            </Link>
-          )}
-
           {/* Desktop Categories & Wallet quick links */}
           <Link
             to="/categories"
@@ -807,7 +796,7 @@ export function Header() {
                     }}
                     className="mt-2 w-full rounded-lg bg-[#9F2089] py-2 text-xs font-bold text-white"
                   >
-                    Login / Sign Up (Mobile, Email & Google)
+                    Login / Sign Up (Email &amp; Google)
                   </button>
                 )}
               </div>
@@ -846,14 +835,6 @@ export function Header() {
                 >
                   Replay Splash & Onboarding Flow
                 </button>
-                <Link
-                  to="/admin"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-2 px-3 py-2.5 text-sm font-bold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-lg mt-2"
-                >
-                  <Shield className="w-4 h-4" />
-                  {isAdmin ? 'Open Admin Panel' : 'Admin & Supplier Hub Login'}
-                </Link>
               </div>
 
               <div className="space-y-1 pt-3 border-t border-slate-100">

@@ -381,7 +381,7 @@ export function OrdersPage() {
                 Sign up to check your live order details & refunds
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Login with Mobile OTP, Email ID & Password, or Google to track your purchases and download GST bills.
+                Login with Email ID &amp; Password or Google to track your purchases and download GST bills.
               </p>
             </div>
             <button

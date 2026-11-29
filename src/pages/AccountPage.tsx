@@ -50,7 +50,7 @@ type AccountSubView =
 type EditProfileTab = 'primary' | 'other_info' | 'settings';
 
 export function AccountPage() {
-  const { user, profile, isAdmin } = useAuth();
+  const { user, profile } = useAuth();
   const {
     products,
     wishlistIds,
@@ -865,34 +865,7 @@ export function AccountPage() {
       </div>
 
       <div className="max-w-3xl mx-auto space-y-2.5 pt-2.5">
-        {/* 1. "Go to Supplier Hub" Banner with Magenta Proceed Button (Video 1:12) */}
-        <div className="bg-white border-y sm:border sm:rounded-2xl border-slate-200 px-4 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#230820] text-amber-300">
-              <Store className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-xs sm:text-sm font-bold text-slate-900">
-                {isAdmin ? 'Go to Admin & Supplier Hub' : 'Go to Supplier Hub'}
-              </p>
-              <p className="text-[11px] text-slate-500">
-                {isAdmin
-                  ? 'Manage products, orders, banners & inventory'
-                  : 'Sell directly to millions of Bharat shoppers at 0% commission'}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => navigate('/admin')}
-            className="shrink-0 rounded-lg bg-[#9F2089] px-4 py-2 text-xs font-bold text-white shadow-2xs hover:bg-[#7A1668]"
-          >
-            {isAdmin ? 'Open Admin' : 'Admin Login'}
-          </button>
-        </div>
-
-        {/* 2. User Profile Row + Help Centre & Refer & Earn Dual Cards (Video 1:12 - 1:15) */}
+        {/* User Profile Row + Help Centre & Refer & Earn Dual Cards (Video 1:12 - 1:15) */}
         <div className="bg-white border-y sm:border sm:rounded-2xl border-slate-200 p-4 space-y-4">
           <div className="flex items-center justify-between gap-3">
             <button
@@ -908,7 +881,7 @@ export function AccountPage() {
                 <p className="text-xs text-slate-500 truncate">
                   {user
                     ? user.phoneNumber || user.email || 'Tap to edit profile information'
-                    : 'Login with Mobile OTP, Email & Password, or Google'}
+                    : 'Login with Email & Password or Google'}
                 </p>
               </div>
               <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />
