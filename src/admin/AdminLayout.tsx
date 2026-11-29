@@ -3,7 +3,6 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   BarChart3,
-  CheckCircle2,
   Database,
   ExternalLink,
   FolderTree,
@@ -11,7 +10,6 @@ import {
   LayoutDashboard,
   LayoutTemplate,
   LogOut,
-  MailCheck,
   Menu,
   MessageSquare,
   Package,
@@ -25,15 +23,9 @@ import {
   X,
 } from 'lucide-react';
 import { ZeenkartLogo } from '../components/storefront/ZeenkartSplashAndOnboarding';
-import { useAdminAuth } from '../context/AdminAuthContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { BOOTSTRAPPED_ADMIN_EMAIL } from '../firebase/config';
-import {
-  formatAuthError,
-  loginWithGoogle,
-  resendVerificationEmail,
-} from '../services/authService';
+import { logoutUser } from '../services/authService';
 import {
   seedStarterStorefrontAdmin,
   subscribeAllCustomersAdmin,
@@ -102,8 +94,7 @@ const NAV_ITEMS = [
 ];
 
 export function AdminLayout() {
-  const { user, isAdmin, loading: authLoading, refreshAdminStatus } = useAuth();
-  const { adminUserId, logoutAdminPortal } = useAdminAuth();
+  const { user } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -122,17 +113,8 @@ export function AdminLayout() {
   const [seeding, setSeeding] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
-  const [dbConnectBusy, setDbConnectBusy] = useState<'google' | 'verify' | 'refresh' | null>(null);
-  const [dbConnectMsg, setDbConnectMsg] = useState('');
 
   useEffect(() => {
-    if (authLoading) return;
-    if (!isAdmin) {
-      setLoading(false);
-      setSyncError(null);
-      return;
-    }
-
     setLoading(true);
     setSyncError(null);
     const onSubError = (collectionLabel: string) => (err: Error) => {
@@ -141,7 +123,7 @@ export function AdminLayout() {
       setSyncError((prev) =>
         prev
           ? prev
-          : `Live sync warning on ${collectionLabel}. Make sure your Admin Database session is connected.`
+          : `Live sync warning on ${collectionLabel}. Tap Retry Sync to reconnect.`
       );
     };
 
@@ -188,20 +170,16 @@ export function AdminLayout() {
       window.clearTimeout(fallbackTimer);
       unsubs.forEach((u) => u());
     };
-  }, [authLoading, isAdmin, retryKey]);
+  }, [retryKey]);
 
   const activeOrderCount = orders.filter((o) =>
     ['placed', 'confirmed', 'processing', 'packed', 'shipped', 'out_for_delivery'].includes(o.status)
   ).length;
   const pendingReviewCount = reviews.filter((r) => r.status === 'pending').length;
 
-  const dbEmpty = isAdmin && !loading && products.length === 0 && categories.length === 0;
+  const dbEmpty = !loading && products.length === 0 && categories.length === 0;
 
   const seedDatabase = async () => {
-    if (!isAdmin) {
-      showToast('Connect your live store database first to sync starter catalog.', 'error');
-      return;
-    }
     setSeeding(true);
     try {
       await seedStarterStorefrontAdmin();
@@ -217,57 +195,12 @@ export function AdminLayout() {
   };
 
   const handleLogout = async () => {
-    await logoutAdminPortal();
+    await logoutUser();
     showToast('Signed out of Admin Portal.', 'info');
     navigate('/admin/login', { replace: true });
   };
 
-  const handleConnectGoogleDatabase = async () => {
-    setDbConnectBusy('google');
-    setDbConnectMsg('');
-    try {
-      await loginWithGoogle();
-      await refreshAdminStatus();
-      showToast('Live Store Database connected!', 'success');
-    } catch (err) {
-      setDbConnectMsg(formatAuthError(err));
-    } finally {
-      setDbConnectBusy(null);
-    }
-  };
-
-  const handleResendVerify = async () => {
-    setDbConnectBusy('verify');
-    setDbConnectMsg('');
-    try {
-      await resendVerificationEmail();
-      setDbConnectMsg(
-        `Verification link sent to ${user?.email}. Verify your email and tap "Refresh Sync".`
-      );
-      showToast('Verification email sent!', 'success');
-    } catch (err) {
-      setDbConnectMsg(formatAuthError(err));
-    } finally {
-      setDbConnectBusy(null);
-    }
-  };
-
-  const handleRefreshDbAccess = async () => {
-    setDbConnectBusy('refresh');
-    setDbConnectMsg('');
-    try {
-      await refreshAdminStatus();
-      setRetryKey((k) => k + 1);
-      showToast('Refreshed live database connection status.', 'info');
-    } finally {
-      setDbConnectBusy(null);
-    }
-  };
-
-  const isAdminEmailUnverified =
-    Boolean(user) &&
-    user?.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase() &&
-    !user?.emailVerified;
+  const adminLabel = user?.email?.split('@')[0] || 'Admin';
 
   const sidebarContent = (
     <div className="flex flex-col h-full bg-[#115E59] text-[#D1FAE5]">
@@ -342,7 +275,7 @@ export function AdminLayout() {
           className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#D1FAE5]/85 hover:text-white hover:bg-white/10 rounded-lg"
         >
           <LogOut className="w-3.5 h-3.5 shrink-0" />
-          <span className="truncate">Sign Out ({adminUserId || 'Admin'})</span>
+          <span className="truncate">Sign Out ({adminLabel})</span>
         </button>
       </div>
     </div>
@@ -400,19 +333,17 @@ export function AdminLayout() {
               <span className="text-sm font-bold text-[#1F2937] truncate">
                 Zeenkart Operations &amp; CMS
               </span>
-              {adminUserId && (
-                <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-[#115E59]">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  {adminUserId}
-                </span>
-              )}
+              <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-[#115E59]">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                {adminLabel}
+              </span>
             </div>
 
             <div className="flex items-center gap-3 shrink-0">
               <button
                 type="button"
                 onClick={seedDatabase}
-                disabled={seeding || !isAdmin}
+                disabled={seeding}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0F766E] text-white text-xs font-semibold rounded-lg hover:bg-[#115E59] disabled:opacity-50 whitespace-nowrap"
               >
                 <Database className="w-3.5 h-3.5" />
@@ -434,65 +365,7 @@ export function AdminLayout() {
             </div>
           </header>
 
-          {!authLoading && !isAdmin && (
-            <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 lg:px-8 py-4">
-              <div className="max-w-[1440px] mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                <div className="flex items-start gap-3">
-                  <Database className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
-                  <div className="text-xs sm:text-sm text-amber-950 space-y-1">
-                    <p className="font-bold">
-                      Admin ID Verified ({adminUserId}) — Connect Live Store Database to Sync Orders &amp; Tracking
-                    </p>
-                    <p className="text-xs text-amber-900/90 leading-relaxed">
-                      {isAdminEmailUnverified
-                        ? `Your email (${user?.email}) needs verification before Firestore allows live admin reads/writes.`
-                        : `Authorize your Firestore Admin account (${BOOTSTRAPPED_ADMIN_EMAIL}) with one click to load & update live customer orders, courier tracking IDs, products, and settings.`}
-                    </p>
-                    {dbConnectMsg && (
-                      <p className="text-xs font-semibold text-rose-700 pt-1">{dbConnectMsg}</p>
-                    )}
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handleConnectGoogleDatabase}
-                    disabled={dbConnectBusy !== null}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#115E59] hover:bg-[#0F766E] text-white text-xs font-bold rounded-lg disabled:opacity-60"
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    {dbConnectBusy === 'google'
-                      ? 'Connecting...'
-                      : 'Connect Live Database (Google)'}
-                  </button>
-                  {isAdminEmailUnverified && (
-                    <button
-                      type="button"
-                      onClick={handleResendVerify}
-                      disabled={dbConnectBusy !== null}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-amber-300 text-amber-900 text-xs font-semibold rounded-lg hover:bg-amber-100 disabled:opacity-60"
-                    >
-                      <MailCheck className="w-3.5 h-3.5" />
-                      Resend Verification
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleRefreshDbAccess}
-                    disabled={dbConnectBusy !== null}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-amber-300 text-amber-900 text-xs font-semibold rounded-lg hover:bg-amber-100 disabled:opacity-60"
-                  >
-                    <RefreshCw
-                      className={`w-3.5 h-3.5 ${dbConnectBusy === 'refresh' ? 'animate-spin' : ''}`}
-                    />
-                    Refresh Sync
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {syncError && isAdmin && (
+          {syncError && (
             <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 lg:px-8 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900">
               <div className="flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />

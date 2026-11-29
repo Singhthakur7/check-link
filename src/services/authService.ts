@@ -132,6 +132,8 @@ export function formatAuthError(error: unknown): string {
       return 'Password must be at least 6 characters long.';
     case 'auth/popup-closed-by-user':
       return 'Sign-in popup was closed before completing.';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not authorized for Google popup sign-in in Firebase Console yet. Add this domain under Firebase Console → Authentication → Settings → Authorized domains, or sign in with your Admin Email ID & Password above.';
     case 'auth/too-many-requests':
       return 'Too many attempts. Please wait a moment and try again.';
     default:

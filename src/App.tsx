@@ -3,7 +3,6 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AdminProtectedRoute } from './components/ProtectedRoute';
 import { LoadingSkeleton } from './components/ui/CommonUI';
-import { AdminAuthProvider } from './context/AdminAuthContext';
 import { AuthProvider } from './context/AuthContext';
 import { StoreProvider } from './context/StoreContext';
 import { ToastProvider } from './context/ToastContext';
@@ -81,9 +80,8 @@ export default function App() {
     <ErrorBoundary>
       <ToastProvider>
         <AuthProvider>
-          <AdminAuthProvider>
-            <StoreProvider>
-              <BrowserRouter>
+          <StoreProvider>
+            <BrowserRouter>
                 <Routes>
                   {/* Customer Storefront Routes */}
                   <Route element={<StoreLayout />}>
@@ -148,9 +146,8 @@ export default function App() {
                 </Routes>
               </BrowserRouter>
             </StoreProvider>
-          </AdminAuthProvider>
-        </AuthProvider>
-      </ToastProvider>
+          </AuthProvider>
+        </ToastProvider>
     </ErrorBoundary>
   );
 }
