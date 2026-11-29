@@ -11,22 +11,13 @@ const PORT = 3000;
 const ROOT_DIR = process.cwd();
 const BOOTSTRAPPED_ADMIN_EMAIL = 'shriyanshsingh7581@gmail.com';
 
-// --- Secure Admin Portal User ID & Password Authentication ---
+// --- Secure Single-Account Admin Portal Authentication ---
 // Session signing key uses env secret or an ephemeral in-memory random 32-byte key (never written to disk)
 const ADMIN_SESSION_SECRET =
   (process.env.ADMIN_SESSION_SECRET || '').trim() || crypto.randomBytes(32).toString('hex');
 const ADMIN_TOKEN_TTL_MS = 8 * 60 * 60 * 1000; // 8 hours
-const ADMIN_USER_ID_REGEX = /^[a-zA-Z0-9._@-]{3,40}$/;
+const DEFAULT_ADMIN_USER_ID = 'zeenkart_admin';
 
-interface ClaimedAdminCredential {
-  userId: string;
-  salt: string;
-  hashHex: string;
-  claimedAt: number;
-}
-
-// One-time claimed fallback credential in server memory (always overridden if process.env.ADMIN_PASSWORD is set)
-let claimedAdminCredential: ClaimedAdminCredential | null = null;
 const revokedAdminTokenJtis = new Map<string, number>();
 
 // Per-IP rate limiter for admin login attempts
@@ -71,35 +62,14 @@ function clearAdminLoginRateLimit(ip: string): void {
 function getEnvAdminCredentials(): { userId: string; password: string } | null {
   const envPassword = (process.env.ADMIN_PASSWORD || '').trim();
   if (!envPassword) return null;
-  const envUserId = (process.env.ADMIN_USER_ID || 'admin').trim();
-  return { userId: envUserId || 'admin', password: envPassword };
+  const envUserId = (process.env.ADMIN_USER_ID || DEFAULT_ADMIN_USER_ID).trim();
+  return { userId: envUserId || DEFAULT_ADMIN_USER_ID, password: envPassword };
 }
 
 function timingSafeTextEqual(a: string, b: string): boolean {
   const digestA = crypto.createHash('sha256').update(a).digest();
   const digestB = crypto.createHash('sha256').update(b).digest();
   return crypto.timingSafeEqual(digestA, digestB);
-}
-
-function hashAdminPassword(password: string, saltHex?: string): Promise<{ salt: string; hashHex: string }> {
-  const salt = saltHex || crypto.randomBytes(16).toString('hex');
-  return new Promise((resolve, reject) => {
-    crypto.scrypt(password, salt, 64, (err, derivedKey) => {
-      if (err) {
-        reject(err);
-        return;
-      }
-      resolve({ salt, hashHex: derivedKey.toString('hex') });
-    });
-  });
-}
-
-async function verifyScryptPassword(password: string, salt: string, storedHashHex: string): Promise<boolean> {
-  const { hashHex } = await hashAdminPassword(password, salt);
-  const derivedBuf = Buffer.from(hashHex, 'hex');
-  const storedBuf = Buffer.from(storedHashHex, 'hex');
-  if (derivedBuf.length !== storedBuf.length) return false;
-  return crypto.timingSafeEqual(derivedBuf, storedBuf);
 }
 
 function issueAdminPortalToken(userId: string): { token: string; expiresAt: number } {
@@ -334,80 +304,14 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  // Admin Portal Auth Status (never exposes userId, passwords, or hashes)
+  // Admin Portal Auth Status (never exposes userId, password, or hashes)
   app.get('/api/admin/auth/status', (_req, res) => {
     const envCreds = getEnvAdminCredentials();
-    if (envCreds) {
-      res.json({ configured: true, mode: 'env' });
-      return;
-    }
-    if (claimedAdminCredential) {
-      res.json({ configured: true, mode: 'claimed' });
-      return;
-    }
-    res.json({ configured: false, mode: 'unconfigured' });
+    res.json({ configured: Boolean(envCreds) });
   });
 
-  // One-Time First-Run Admin Portal Setup (locks permanently once claimed or when env secrets are set)
-  app.post('/api/admin/auth/setup', async (req, res) => {
-    if (getEnvAdminCredentials()) {
-      res.status(403).json({
-        error: 'Admin credentials are already configured via server environment secrets.',
-      });
-      return;
-    }
-    if (claimedAdminCredential) {
-      res.status(403).json({
-        error: 'Admin credentials have already been claimed. Please sign in with your User ID & Password.',
-      });
-      return;
-    }
-
-    const rawUserId = typeof req.body?.userId === 'string' ? req.body.userId.trim() : '';
-    const rawPassword = typeof req.body?.password === 'string' ? req.body.password : '';
-
-    if (!ADMIN_USER_ID_REGEX.test(rawUserId)) {
-      res.status(400).json({
-        error: 'Admin User ID must be 3–40 characters (letters, numbers, ., _, @, or -).',
-      });
-      return;
-    }
-    if (rawPassword.length < 8 || rawPassword.length > 128) {
-      res.status(400).json({
-        error: 'Admin Password must be between 8 and 128 characters long.',
-      });
-      return;
-    }
-
-    try {
-      const { salt, hashHex } = await hashAdminPassword(rawPassword);
-      // Re-check atomically after async scrypt to prevent race condition
-      if (getEnvAdminCredentials() || claimedAdminCredential) {
-        res.status(403).json({
-          error: 'Admin credentials were already configured. Please sign in instead.',
-        });
-        return;
-      }
-      claimedAdminCredential = {
-        userId: rawUserId,
-        salt,
-        hashHex,
-        claimedAt: Date.now(),
-      };
-      const session = issueAdminPortalToken(rawUserId);
-      res.status(201).json({
-        token: session.token,
-        userId: rawUserId,
-        expiresAt: session.expiresAt,
-        mode: 'claimed',
-      });
-    } catch {
-      res.status(500).json({ error: 'Unable to initialize admin credentials.' });
-    }
-  });
-
-  // Server-Verified Admin Portal Login (User ID & Password)
-  app.post('/api/admin/auth/login', async (req, res) => {
+  // Single-Account Server-Verified Admin Portal Login (No public create/setup route)
+  app.post('/api/admin/auth/login', (req, res) => {
     const ip = getClientIp(req);
     const rate = checkAdminLoginRateLimit(ip);
     if (!rate.allowed) {
@@ -418,9 +322,10 @@ async function startServer() {
     }
 
     const envCreds = getEnvAdminCredentials();
-    if (!envCreds && !claimedAdminCredential) {
-      res.status(409).json({
-        error: 'Admin User ID and Password are not set up yet. Complete first-time setup first.',
+    if (!envCreds) {
+      res.status(503).json({
+        error:
+          'Admin password is not configured yet. Add ADMIN_PASSWORD (and optional ADMIN_USER_ID) in AI Studio Settings -> Secrets.',
       });
       return;
     }
@@ -434,48 +339,22 @@ async function startServer() {
       return;
     }
 
-    try {
-      let authenticatedUserId: string | null = null;
+    const userIdOk = timingSafeTextEqual(rawUserId.toLowerCase(), envCreds.userId.toLowerCase());
+    const passwordOk = timingSafeTextEqual(rawPassword, envCreds.password);
 
-      if (envCreds) {
-        // Configured environment credentials ALWAYS override any claimed fallback hash
-        const userIdOk = timingSafeTextEqual(rawUserId.toLowerCase(), envCreds.userId.toLowerCase());
-        const passwordOk = timingSafeTextEqual(rawPassword, envCreds.password);
-        if (userIdOk && passwordOk) {
-          authenticatedUserId = envCreds.userId;
-        }
-      } else if (claimedAdminCredential) {
-        const userIdOk = timingSafeTextEqual(
-          rawUserId.toLowerCase(),
-          claimedAdminCredential.userId.toLowerCase()
-        );
-        const passwordOk = await verifyScryptPassword(
-          rawPassword,
-          claimedAdminCredential.salt,
-          claimedAdminCredential.hashHex
-        );
-        if (userIdOk && passwordOk) {
-          authenticatedUserId = claimedAdminCredential.userId;
-        }
-      }
-
-      if (!authenticatedUserId) {
-        recordFailedAdminLogin(ip);
-        res.status(401).json({ error: 'Invalid Admin User ID or Password.' });
-        return;
-      }
-
-      clearAdminLoginRateLimit(ip);
-      const session = issueAdminPortalToken(authenticatedUserId);
-      res.json({
-        token: session.token,
-        userId: authenticatedUserId,
-        expiresAt: session.expiresAt,
-        mode: envCreds ? 'env' : 'claimed',
-      });
-    } catch {
-      res.status(500).json({ error: 'Admin authentication failed. Please try again.' });
+    if (!userIdOk || !passwordOk) {
+      recordFailedAdminLogin(ip);
+      res.status(401).json({ error: 'Invalid Admin User ID or Password.' });
+      return;
     }
+
+    clearAdminLoginRateLimit(ip);
+    const session = issueAdminPortalToken(envCreds.userId);
+    res.json({
+      token: session.token,
+      userId: envCreds.userId,
+      expiresAt: session.expiresAt,
+    });
   });
 
   // Verify Active Admin Portal Bearer Token

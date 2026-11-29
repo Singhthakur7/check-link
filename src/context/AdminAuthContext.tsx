@@ -1,15 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
-export type AdminPortalAuthMode = 'env' | 'claimed' | 'unconfigured';
-
 interface AdminAuthContextValue {
   adminToken: string | null;
   adminUserId: string | null;
   isAdminPortalAuthenticated: boolean;
-  authMode: AdminPortalAuthMode;
+  isConfigured: boolean;
   statusLoading: boolean;
   refreshPortalStatus: () => Promise<void>;
-  setupAdminPortal: (userId: string, password: string) => Promise<void>;
   loginAdminPortal: (userId: string, password: string) => Promise<void>;
   logoutAdminPortal: () => Promise<void>;
 }
@@ -20,7 +17,7 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
   // Strictly held in React memory (never persisted to localStorage or sessionStorage)
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [adminUserId, setAdminUserId] = useState<string | null>(null);
-  const [authMode, setAuthMode] = useState<AdminPortalAuthMode>('unconfigured');
+  const [isConfigured, setIsConfigured] = useState(true);
   const [statusLoading, setStatusLoading] = useState(true);
 
   const refreshPortalStatus = useCallback(async () => {
@@ -33,13 +30,10 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
       if (!res.ok) {
         throw new Error('Unable to check admin portal status');
       }
-      const data = (await res.json()) as {
-        configured?: boolean;
-        mode?: AdminPortalAuthMode;
-      };
-      setAuthMode(data.mode || (data.configured ? 'env' : 'unconfigured'));
+      const data = (await res.json()) as { configured?: boolean };
+      setIsConfigured(Boolean(data.configured));
     } catch {
-      setAuthMode('unconfigured');
+      setIsConfigured(false);
     } finally {
       setStatusLoading(false);
     }
@@ -68,7 +62,7 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
           setAdminUserId(null);
         }
       } catch {
-        // Keep session until next check if transient network blip
+        // Keep session until next check on transient network hiccup
       }
     };
 
@@ -78,29 +72,6 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
       window.clearInterval(interval);
     };
   }, [adminToken]);
-
-  const setupAdminPortal = useCallback(async (userId: string, password: string) => {
-    const res = await fetch('/api/admin/auth/setup', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify({ userId: userId.trim(), password }),
-    });
-    const data = (await res.json()) as {
-      token?: string;
-      userId?: string;
-      mode?: AdminPortalAuthMode;
-      error?: string;
-    };
-    if (!res.ok || !data.token) {
-      throw new Error(data.error || 'Failed to create Admin User ID & Password.');
-    }
-    setAdminToken(data.token);
-    setAdminUserId(data.userId || userId.trim());
-    setAuthMode(data.mode || 'claimed');
-  }, []);
 
   const loginAdminPortal = useCallback(async (userId: string, password: string) => {
     const res = await fetch('/api/admin/auth/login', {
@@ -114,7 +85,6 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
     const data = (await res.json()) as {
       token?: string;
       userId?: string;
-      mode?: AdminPortalAuthMode;
       error?: string;
     };
     if (!res.ok || !data.token) {
@@ -122,9 +92,7 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
     }
     setAdminToken(data.token);
     setAdminUserId(data.userId || userId.trim());
-    if (data.mode) {
-      setAuthMode(data.mode);
-    }
+    setIsConfigured(true);
   }, []);
 
   const logoutAdminPortal = useCallback(async () => {
@@ -152,10 +120,9 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
         adminToken,
         adminUserId,
         isAdminPortalAuthenticated: Boolean(adminToken && adminUserId),
-        authMode,
+        isConfigured,
         statusLoading,
         refreshPortalStatus,
-        setupAdminPortal,
         loginAdminPortal,
         logoutAdminPortal,
       }}
