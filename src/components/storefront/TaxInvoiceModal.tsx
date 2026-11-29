@@ -1,9 +1,20 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { jsPDF } from 'jspdf';
-import { CheckCircle2, Download, FileText, Printer, ShieldCheck, X } from 'lucide-react';
+import {
+  CheckCircle2,
+  Download,
+  FileText,
+  MapPin,
+  Printer,
+  RotateCcw,
+  X,
+} from 'lucide-react';
 import type { Order, StoreSettings } from '../../types';
 import { formatDateTime, toJsDate } from '../../utils/format';
 import { ZEENKART_LOGO_URL } from '../../utils/seedData';
+
+export const AUTHORIZED_SIGNATURE_URL = '/assets/aistudio/IMG-20261129-WA0023_b4ca1c9a.jpg';
+const AUTHORIZED_SIGNATORY_NAME = 'Rahath ur Rahaman';
 
 const SELLER_DETAILS = {
   legalName: 'ZEENKART COMMERCE INDIA PRIVATE LIMITED',
@@ -19,6 +30,82 @@ const SELLER_DETAILS = {
   supportPhone: '+91 98765 43210',
   website: 'www.zeenkart.com',
 };
+
+export interface InvoiceFromAddress {
+  legalName: string;
+  tradeName: string;
+  addressLine1: string;
+  addressLine2: string;
+  gstin: string;
+  pan: string;
+  cin: string;
+  stateName: string;
+  stateCode: string;
+  phone: string;
+  email: string;
+}
+
+export interface InvoiceToAddress {
+  name: string;
+  line1: string;
+  landmark: string;
+  city: string;
+  state: string;
+  pinCode: string;
+  country: string;
+  phone: string;
+  email: string;
+}
+
+export interface InvoiceAddressOverrides {
+  from?: Partial<InvoiceFromAddress>;
+  to?: Partial<InvoiceToAddress>;
+}
+
+const EMPTY_TO_ADDRESS: InvoiceToAddress = {
+  name: '',
+  line1: '',
+  landmark: '',
+  city: '',
+  state: '',
+  pinCode: '',
+  country: 'India',
+  phone: '',
+  email: '',
+};
+
+export function buildDefaultFromAddress(settings?: StoreSettings): InvoiceFromAddress {
+  const supportEmail = settings?.email?.trim() || SELLER_DETAILS.supportEmail;
+  const supportPhone = settings?.phone?.trim() || SELLER_DETAILS.supportPhone;
+  const customAddr = settings?.address?.trim();
+  return {
+    legalName: SELLER_DETAILS.legalName,
+    tradeName: SELLER_DETAILS.tradeName,
+    addressLine1: customAddr || SELLER_DETAILS.addressLine1,
+    addressLine2: SELLER_DETAILS.addressLine2,
+    gstin: SELLER_DETAILS.gstin,
+    pan: SELLER_DETAILS.pan,
+    cin: SELLER_DETAILS.cin,
+    stateName: SELLER_DETAILS.stateName,
+    stateCode: SELLER_DETAILS.stateCode,
+    phone: supportPhone,
+    email: supportEmail,
+  };
+}
+
+export function buildDefaultToAddress(order: Order): InvoiceToAddress {
+  return {
+    name: order.customerName || 'Valued Zeenkart Customer',
+    line1: order.shippingAddress?.line1 || '',
+    landmark: order.shippingAddress?.landmark || '',
+    city: order.shippingAddress?.city || '',
+    state: order.shippingAddress?.state || '',
+    pinCode: order.shippingAddress?.pinCode || '',
+    country: order.shippingAddress?.country || 'India',
+    phone: order.customerPhone || '',
+    email: order.customerEmail || '',
+  };
+}
 
 const STATE_CODE_MAP: Record<string, string> = {
   'andhra pradesh': '37',
@@ -317,7 +404,7 @@ function formatInrPdf(val: number): string {
   })}`;
 }
 
-async function loadLogoBase64(url: string): Promise<string | null> {
+async function loadImageBase64(url: string): Promise<string | null> {
   try {
     const res = await fetch(url);
     if (!res.ok) return null;
@@ -335,12 +422,25 @@ async function loadLogoBase64(url: string): Promise<string | null> {
 
 /**
  * Generates and downloads an authentic Amazon / Flipkart / Meesho-style A4 GST Tax Invoice PDF
+ * with explicit FROM / TO addresses and authorized handwritten signature.
  */
 export async function downloadOrderInvoicePdf(
   order: Order,
-  _settings?: StoreSettings
+  settings?: StoreSettings,
+  addressOverrides?: InvoiceAddressOverrides
 ): Promise<void> {
   const info = computeOrderInvoiceBreakdown(order);
+  const fromAddr: InvoiceFromAddress = {
+    ...buildDefaultFromAddress(settings),
+    ...(addressOverrides?.from || {}),
+  };
+  const toAddr: InvoiceToAddress = {
+    ...buildDefaultToAddress(order),
+    ...(addressOverrides?.to || {}),
+  };
+  const fromStateCode = fromAddr.stateCode || getStateCode(fromAddr.stateName);
+  const toStateCode = getStateCode(toAddr.state);
+
   const pdf = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -353,8 +453,11 @@ export async function downloadOrderInvoicePdf(
   const contentWidth = pageWidth - margin * 2; // 186mm
   let y = 12;
 
-  // Try embedding official Zeenkart logo
-  const logoDataUrl = await loadLogoBase64(ZEENKART_LOGO_URL);
+  // Load official Zeenkart logo and authorized signature in parallel
+  const [logoDataUrl, signatureDataUrl] = await Promise.all([
+    loadImageBase64(ZEENKART_LOGO_URL),
+    loadImageBase64(AUTHORIZED_SIGNATURE_URL),
+  ]);
 
   // Outer Document Border
   pdf.setDrawColor(180, 188, 198);
@@ -465,93 +568,97 @@ export async function downloadOrderInvoicePdf(
 
   y += 21;
 
-  // ---------------- 3. SOLD BY vs CUSTOMER BILLING & SHIPPING ADDRESS ----------------
-  const addrBoxHeight = 40;
+  // ---------------- 3. FROM ADDRESS vs TO ADDRESS ----------------
+  const addrBoxHeight = 42;
   const colSplitX = margin + contentWidth / 2;
 
   pdf.setDrawColor(203, 213, 225);
   pdf.line(colSplitX, y, colSplitX, y + addrBoxHeight);
   pdf.line(margin, y + addrBoxHeight, pageWidth - margin, y + addrBoxHeight);
 
-  // Left: Sold By / Seller Details
-  pdf.setFillColor(241, 245, 249);
-  pdf.rect(margin + 0.2, y + 0.2, contentWidth / 2 - 0.4, 6.5, 'F');
+  // Left: FROM ADDRESS (Sold By / Dispatched From)
+  pdf.setFillColor(240, 253, 250);
+  pdf.rect(margin + 0.2, y + 0.2, contentWidth / 2 - 0.4, 6.8, 'F');
   pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(7.5);
+  pdf.setFontSize(7.6);
   pdf.setTextColor(15, 118, 110);
-  pdf.text('SOLD BY / SHIPPED FROM (AUTHORIZED SELLER)', margin + 4, y + 4.6);
+  pdf.text('FROM ADDRESS (SOLD BY / DISPATCHED FROM)', margin + 4, y + 4.8);
 
   pdf.setTextColor(15, 23, 42);
   pdf.setFontSize(8.5);
-  pdf.text(SELLER_DETAILS.legalName, margin + 4, y + 11.5);
+  const fromLegalLines = pdf.splitTextToSize(fromAddr.legalName || SELLER_DETAILS.legalName, contentWidth / 2 - 8);
+  pdf.text(fromLegalLines[0] || SELLER_DETAILS.legalName, margin + 4, y + 11.8);
 
   pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(7.5);
+  pdf.setFontSize(7.4);
   pdf.setTextColor(51, 65, 85);
-  pdf.text(SELLER_DETAILS.tradeName, margin + 4, y + 16);
-  pdf.text(SELLER_DETAILS.addressLine1, margin + 4, y + 20.2);
-  pdf.text(SELLER_DETAILS.addressLine2, margin + 4, y + 24.4);
+  const fromLine1 = pdf.splitTextToSize(fromAddr.tradeName || '', contentWidth / 2 - 8)[0] || '';
+  const fromLine2 = pdf.splitTextToSize(fromAddr.addressLine1 || '', contentWidth / 2 - 8)[0] || '';
+  const fromLine3 = pdf.splitTextToSize(fromAddr.addressLine2 || '', contentWidth / 2 - 8)[0] || '';
+  pdf.text(fromLine1, margin + 4, y + 16.2);
+  pdf.text(fromLine2, margin + 4, y + 20.4);
+  pdf.text(fromLine3, margin + 4, y + 24.6);
 
   pdf.setFont('helvetica', 'bold');
   pdf.setTextColor(15, 23, 42);
-  pdf.text(`GSTIN: ${SELLER_DETAILS.gstin}   |   PAN: ${SELLER_DETAILS.pan}`, margin + 4, y + 30);
+  pdf.text(`GSTIN: ${fromAddr.gstin}   |   PAN: ${fromAddr.pan}`, margin + 4, y + 30.4);
   pdf.setFont('helvetica', 'normal');
   pdf.text(
-    `State: ${SELLER_DETAILS.stateName} (Code: ${SELLER_DETAILS.stateCode}) | Helpline: ${SELLER_DETAILS.supportPhone}`,
+    `State: ${fromAddr.stateName} (Code: ${fromStateCode}) | Ph: ${fromAddr.phone}`,
     margin + 4,
-    y + 34.8
+    y + 35.4
   );
 
-  // Right: Customer Billing & Delivery Details
-  pdf.setFillColor(241, 245, 249);
-  pdf.rect(colSplitX + 0.2, y + 0.2, contentWidth / 2 - 0.4, 6.5, 'F');
+  // Right: TO ADDRESS (Customer / Deliver To / Billed To)
+  pdf.setFillColor(253, 242, 248);
+  pdf.rect(colSplitX + 0.2, y + 0.2, contentWidth / 2 - 0.4, 6.8, 'F');
   pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(7.5);
+  pdf.setFontSize(7.6);
   pdf.setTextColor(159, 32, 137);
-  pdf.text('BILLED TO & SHIPPED TO (CUSTOMER DETAILS)', colSplitX + 4, y + 4.6);
+  pdf.text('TO ADDRESS (DELIVER TO / BILLED TO)', colSplitX + 4, y + 4.8);
 
   pdf.setTextColor(15, 23, 42);
   pdf.setFontSize(9);
-  pdf.text(order.customerName || 'Valued Zeenkart Customer', colSplitX + 4, y + 11.5);
+  pdf.text(toAddr.name || 'Valued Zeenkart Customer', colSplitX + 4, y + 11.8);
 
   pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(7.5);
+  pdf.setFontSize(7.4);
   pdf.setTextColor(51, 65, 85);
 
-  const addrLine1 = [order.shippingAddress.line1, order.shippingAddress.landmark]
+  const toAddrLine1 = [toAddr.line1, toAddr.landmark].filter(Boolean).join(', ');
+  const wrappedToAddr = pdf.splitTextToSize(toAddrLine1 || 'Address not specified', contentWidth / 2 - 8);
+  const toCityStatePin = [
+    [toAddr.city, toAddr.state].filter(Boolean).join(', '),
+    toAddr.pinCode ? `- ${toAddr.pinCode}` : '',
+  ]
     .filter(Boolean)
-    .join(', ');
-  const wrappedAddr = pdf.splitTextToSize(addrLine1, contentWidth / 2 - 8);
-  const line1Text = wrappedAddr[0] || '';
-  const line2Text =
-    wrappedAddr.length > 1
-      ? wrappedAddr.slice(1).join(' ')
-      : `${order.shippingAddress.city}, ${order.shippingAddress.state} - ${order.shippingAddress.pinCode}`;
+    .join(' ');
 
-  pdf.text(line1Text, colSplitX + 4, y + 16.2);
-  pdf.text(line2Text.slice(0, 62), colSplitX + 4, y + 20.4);
-  if (wrappedAddr.length > 1) {
+  pdf.text(wrappedToAddr[0] || '', colSplitX + 4, y + 16.4);
+  if (wrappedToAddr.length > 1) {
+    pdf.text(wrappedToAddr.slice(1).join(' ').slice(0, 62), colSplitX + 4, y + 20.6);
     pdf.text(
-      `${order.shippingAddress.city}, ${order.shippingAddress.state} - ${order.shippingAddress.pinCode} (${order.shippingAddress.country || 'India'})`,
+      `${toCityStatePin} (${toAddr.country || 'India'})`.slice(0, 62),
       colSplitX + 4,
-      y + 24.6
+      y + 24.8
     );
   } else {
-    pdf.text(`Country: ${order.shippingAddress.country || 'India'}`, colSplitX + 4, y + 24.6);
+    pdf.text(toCityStatePin.slice(0, 62), colSplitX + 4, y + 20.6);
+    pdf.text(`Country: ${toAddr.country || 'India'}`, colSplitX + 4, y + 24.8);
   }
 
   pdf.setFont('helvetica', 'bold');
   pdf.setTextColor(15, 23, 42);
   pdf.text(
-    `Phone: ${order.customerPhone || 'N/A'}  |  Email: ${(order.customerEmail || 'N/A').slice(0, 28)}`,
+    `Phone: ${toAddr.phone || 'N/A'}  |  Email: ${(toAddr.email || 'N/A').slice(0, 28)}`,
     colSplitX + 4,
-    y + 30
+    y + 30.4
   );
   pdf.setFont('helvetica', 'normal');
   pdf.text(
-    `Place of Supply: ${order.shippingAddress.state} (State Code: ${info.customerStateCode})`,
+    `Place of Supply: ${toAddr.state || 'India'} (State Code: ${toStateCode})`,
     colSplitX + 4,
-    y + 34.8
+    y + 35.4
   );
 
   y += addrBoxHeight;
@@ -742,50 +849,89 @@ export async function downloadOrderInvoicePdf(
   pdf.line(margin, y, pageWidth - margin, y);
 
   // ---------------- 7. DECLARATION & AUTHORIZED SIGNATORY BLOCK ----------------
-  y += 5;
+  if (y + 35 > pageHeight - 18) {
+    pdf.addPage();
+    pdf.setDrawColor(180, 188, 198);
+    pdf.setLineWidth(0.35);
+    pdf.rect(margin, 12, contentWidth, pageHeight - 24);
+    y = 18;
+  } else {
+    y += 5;
+  }
+
+  const sigBoxW = 58;
+  const sigBoxH = 29;
+  const sigBoxX = pageWidth - margin - sigBoxW - 3;
+  const declMaxW = sigBoxX - (margin + 4) - 4;
+
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(7.2);
   pdf.setTextColor(15, 23, 42);
   pdf.text('DECLARATION & TERMS OF SALE:', margin + 4, y);
 
   pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(6.8);
+  pdf.setFontSize(6.6);
   pdf.setTextColor(71, 85, 105);
-  const declLines = [
-    '1. We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.',
-    '2. Whether tax is payable on reverse charge basis: NO. All prices are inclusive of applicable GST as per Indian GST Rules.',
-    '3. Goods sold are intended for end-user retail consumption. Covered under Zeenkart 7-Day Easy Return & Replacement Policy.',
-    '4. All disputes are subject to jurisdiction of courts in Madhya Pradesh. Visit www.zeenkart.com/terms for full Terms & Conditions.',
-  ];
-  pdf.text(declLines, margin + 4, y + 4.5);
+  const declLines = pdf.splitTextToSize(
+    [
+      '1. We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.',
+      '2. Whether tax is payable on reverse charge basis: NO. All prices are inclusive of applicable GST as per Indian GST Rules.',
+      '3. Goods sold are intended for end-user retail consumption. Covered under Zeenkart 7-Day Easy Return & Replacement Policy.',
+      '4. All disputes are subject to jurisdiction of courts in Madhya Pradesh. Visit www.zeenkart.com/terms for Terms & Conditions.',
+    ].join('\n'),
+    declMaxW
+  );
+  pdf.text(declLines, margin + 4, y + 4.3);
 
-  // Authorized Signatory Box on Right
-  const sigBoxX = pageWidth - margin - 56;
+  // Authorized Signatory Box on Right with Official Handwritten Signature
   pdf.setDrawColor(15, 118, 110);
-  pdf.setFillColor(240, 253, 250);
-  pdf.roundedRect(sigBoxX, y - 2, 52, 22, 1.5, 1.5, 'FD');
+  pdf.setLineWidth(0.35);
+  pdf.setFillColor(255, 255, 255);
+  pdf.roundedRect(sigBoxX, y - 2, sigBoxW, sigBoxH, 1.5, 1.5, 'FD');
 
   pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(6.8);
+  pdf.setFontSize(6.4);
   pdf.setTextColor(15, 23, 42);
-  pdf.text('For ZEENKART COMMERCE INDIA', sigBoxX + 26, y + 2.5, { align: 'center' });
+  const sigCompanyLabel = `For ${(fromAddr.legalName || 'ZEENKART COMMERCE INDIA').slice(0, 34)}`;
+  pdf.text(sigCompanyLabel, sigBoxX + sigBoxW / 2, y + 2.2, { align: 'center' });
 
-  pdf.setFont('times', 'bolditalic');
-  pdf.setFontSize(10);
-  pdf.setTextColor(15, 118, 110);
-  pdf.text('Zeenkart Verified', sigBoxX + 26, y + 10.5, { align: 'center' });
+  if (signatureDataUrl) {
+    try {
+      // Uploaded signature is ~2:1 landscape; center cleanly inside white box
+      pdf.addImage(signatureDataUrl, 'JPEG', sigBoxX + 9, y + 3.6, 40, 15.5);
+    } catch {
+      pdf.setFont('times', 'bolditalic');
+      pdf.setFontSize(11);
+      pdf.setTextColor(29, 78, 216);
+      pdf.text(AUTHORIZED_SIGNATORY_NAME, sigBoxX + sigBoxW / 2, y + 13, { align: 'center' });
+    }
+  } else {
+    pdf.setFont('times', 'bolditalic');
+    pdf.setFontSize(11);
+    pdf.setTextColor(29, 78, 216);
+    pdf.text(AUTHORIZED_SIGNATORY_NAME, sigBoxX + sigBoxW / 2, y + 13, { align: 'center' });
+  }
+
+  pdf.setDrawColor(203, 213, 225);
+  pdf.setLineWidth(0.25);
+  pdf.line(sigBoxX + 6, y + 20.2, sigBoxX + sigBoxW - 6, y + 20.2);
 
   pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(6.5);
-  pdf.setTextColor(71, 85, 105);
-  pdf.text('Authorized Signatory (Digitally Signed)', sigBoxX + 26, y + 17.5, { align: 'center' });
+  pdf.setFontSize(6.6);
+  pdf.setTextColor(15, 118, 110);
+  pdf.text('Authorized Signatory', sigBoxX + sigBoxW / 2, y + 23.4, { align: 'center' });
 
-  // Bottom Computer Generated Footer
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.2);
+  pdf.setTextColor(71, 85, 105);
+  pdf.text(AUTHORIZED_SIGNATORY_NAME, sigBoxX + sigBoxW / 2, y + 26.2, { align: 'center' });
+
+  // Bottom Official Footer
   pdf.setFont('helvetica', 'italic');
   pdf.setFontSize(6.8);
   pdf.setTextColor(100, 116, 139);
   pdf.text(
-    'This is a computer-generated official Zeenkart Tax Invoice and does not require a physical wet signature.',
+    `Official Zeenkart GST Tax Invoice — Authorized & Signed by ${AUTHORIZED_SIGNATORY_NAME} for Zeenkart Commerce India.`,
     pageWidth / 2,
     pageHeight - 14.5,
     { align: 'center' }
@@ -802,15 +948,40 @@ interface TaxInvoiceModalProps {
 
 export function TaxInvoiceModal({ order, settings, onClose }: TaxInvoiceModalProps) {
   const [downloading, setDownloading] = useState(false);
+  const [showAddressEditor, setShowAddressEditor] = useState(false);
+  const [fromAddress, setFromAddress] = useState<InvoiceFromAddress>(() =>
+    buildDefaultFromAddress(settings)
+  );
+  const [toAddress, setToAddress] = useState<InvoiceToAddress>(() =>
+    order ? buildDefaultToAddress(order) : EMPTY_TO_ADDRESS
+  );
+
+  useEffect(() => {
+    setFromAddress(buildDefaultFromAddress(settings));
+    if (order) {
+      setToAddress(buildDefaultToAddress(order));
+    }
+    setShowAddressEditor(false);
+  }, [order, settings]);
 
   if (!order) return null;
 
   const info = computeOrderInvoiceBreakdown(order);
+  const resolvedFromStateCode = fromAddress.stateCode || getStateCode(fromAddress.stateName);
+  const resolvedToStateCode = getStateCode(toAddress.state);
+
+  const handleResetAddresses = () => {
+    setFromAddress(buildDefaultFromAddress(settings));
+    setToAddress(buildDefaultToAddress(order));
+  };
 
   const handleDownloadPdf = async () => {
     setDownloading(true);
     try {
-      await downloadOrderInvoicePdf(order, settings);
+      await downloadOrderInvoicePdf(order, settings, {
+        from: fromAddress,
+        to: toAddress,
+      });
     } finally {
       setDownloading(false);
     }
@@ -836,12 +1007,25 @@ export function TaxInvoiceModal({ order, settings, onClose }: TaxInvoiceModalPro
                 Official GST Tax Invoice &amp; Bill ({info.invoiceNumber})
               </h2>
               <p className="text-[11px] text-slate-300">
-                Amazon / Flipkart / Meesho Standard Retail Tax Invoice • Ready for PDF Download
+                Includes Authorized Signature • Customizable FROM &amp; TO Addresses • PDF Ready
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowAddressEditor((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition-colors ${
+                showAddressEditor
+                  ? 'bg-pink-600 border-pink-400 text-white'
+                  : 'bg-white/10 hover:bg-white/20 border-white/20 text-white'
+              }`}
+            >
+              <MapPin className="w-4 h-4" />
+              <span>{showAddressEditor ? 'Close From / To' : 'Edit From / To'}</span>
+            </button>
+
             <button
               type="button"
               onClick={handleDownloadPdf}
@@ -873,7 +1057,273 @@ export function TaxInvoiceModal({ order, settings, onClose }: TaxInvoiceModalPro
         </div>
 
         {/* Scrollable A4 Invoice Canvas */}
-        <div className="overflow-y-auto p-3 sm:p-6 bg-slate-100 flex-1">
+        <div className="overflow-y-auto p-3 sm:p-6 bg-slate-100 flex-1 space-y-4">
+          {/* Collapsible FROM & TO Address Editor Panel */}
+          {showAddressEditor && (
+            <div className="mx-auto max-w-3xl bg-white border-2 border-teal-600/30 shadow-md rounded-xl p-4 sm:p-5 print:hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-slate-200">
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                    <MapPin className="w-4 h-4 text-[#0F766E]" />
+                    Edit Bill FROM &amp; TO Addresses
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Any changes update both the live invoice preview and the downloaded PDF bill instantly.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleResetAddresses}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 px-2.5 py-1.5 text-[11px] font-bold text-slate-700"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Reset Default
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddressEditor(false)}
+                    className="rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-[11px] font-bold text-white"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                {/* FROM ADDRESS FORM */}
+                <div className="rounded-xl border border-teal-200 bg-teal-50/40 p-3.5 space-y-2.5">
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#0F766E]">
+                    FROM Address (Seller / Sender)
+                  </p>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                      Company / Sender Name
+                    </label>
+                    <input
+                      type="text"
+                      value={fromAddress.legalName}
+                      onChange={(e) =>
+                        setFromAddress((prev) => ({ ...prev, legalName: e.target.value }))
+                      }
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#0F766E] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                      Warehouse / Store Label
+                    </label>
+                    <input
+                      type="text"
+                      value={fromAddress.tradeName}
+                      onChange={(e) =>
+                        setFromAddress((prev) => ({ ...prev, tradeName: e.target.value }))
+                      }
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#0F766E] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                      From Address Line 1
+                    </label>
+                    <input
+                      type="text"
+                      value={fromAddress.addressLine1}
+                      onChange={(e) =>
+                        setFromAddress((prev) => ({ ...prev, addressLine1: e.target.value }))
+                      }
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#0F766E] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                      From Address Line 2 (City, State, PIN)
+                    </label>
+                    <input
+                      type="text"
+                      value={fromAddress.addressLine2}
+                      onChange={(e) =>
+                        setFromAddress((prev) => ({ ...prev, addressLine2: e.target.value }))
+                      }
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#0F766E] focus:outline-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                        State
+                      </label>
+                      <input
+                        type="text"
+                        value={fromAddress.stateName}
+                        onChange={(e) =>
+                          setFromAddress((prev) => ({
+                            ...prev,
+                            stateName: e.target.value,
+                            stateCode: getStateCode(e.target.value),
+                          }))
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#0F766E] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                        Helpline / Phone
+                      </label>
+                      <input
+                        type="text"
+                        value={fromAddress.phone}
+                        onChange={(e) =>
+                          setFromAddress((prev) => ({ ...prev, phone: e.target.value }))
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#0F766E] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                        GSTIN
+                      </label>
+                      <input
+                        type="text"
+                        value={fromAddress.gstin}
+                        onChange={(e) =>
+                          setFromAddress((prev) => ({ ...prev, gstin: e.target.value }))
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono text-slate-900 focus:border-[#0F766E] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                        PAN
+                      </label>
+                      <input
+                        type="text"
+                        value={fromAddress.pan}
+                        onChange={(e) =>
+                          setFromAddress((prev) => ({ ...prev, pan: e.target.value }))
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono text-slate-900 focus:border-[#0F766E] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* TO ADDRESS FORM */}
+                <div className="rounded-xl border border-pink-200 bg-pink-50/40 p-3.5 space-y-2.5">
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#9F2089]">
+                    TO Address (Customer / Receiver)
+                  </p>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                      Customer / Receiver Name
+                    </label>
+                    <input
+                      type="text"
+                      value={toAddress.name}
+                      onChange={(e) => setToAddress((prev) => ({ ...prev, name: e.target.value }))}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#9F2089] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                      House / Street / Area Address
+                    </label>
+                    <input
+                      type="text"
+                      value={toAddress.line1}
+                      onChange={(e) => setToAddress((prev) => ({ ...prev, line1: e.target.value }))}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#9F2089] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                      Landmark (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={toAddress.landmark}
+                      onChange={(e) =>
+                        setToAddress((prev) => ({ ...prev, landmark: e.target.value }))
+                      }
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#9F2089] focus:outline-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                        City
+                      </label>
+                      <input
+                        type="text"
+                        value={toAddress.city}
+                        onChange={(e) =>
+                          setToAddress((prev) => ({ ...prev, city: e.target.value }))
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#9F2089] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                        State
+                      </label>
+                      <input
+                        type="text"
+                        value={toAddress.state}
+                        onChange={(e) =>
+                          setToAddress((prev) => ({ ...prev, state: e.target.value }))
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#9F2089] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                        PIN Code
+                      </label>
+                      <input
+                        type="text"
+                        value={toAddress.pinCode}
+                        onChange={(e) =>
+                          setToAddress((prev) => ({ ...prev, pinCode: e.target.value }))
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono text-slate-900 focus:border-[#9F2089] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                        Customer Mobile
+                      </label>
+                      <input
+                        type="text"
+                        value={toAddress.phone}
+                        onChange={(e) =>
+                          setToAddress((prev) => ({ ...prev, phone: e.target.value }))
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono text-slate-900 focus:border-[#9F2089] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                        Customer Email
+                      </label>
+                      <input
+                        type="text"
+                        value={toAddress.email}
+                        onChange={(e) =>
+                          setToAddress((prev) => ({ ...prev, email: e.target.value }))
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#9F2089] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="mx-auto max-w-3xl bg-white border-2 border-slate-300 shadow-md rounded-lg overflow-hidden text-slate-900">
             {/* 1. Top Brand & Document Title Banner */}
             <div className="bg-slate-900 text-white p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-300">
@@ -981,67 +1431,90 @@ export function TaxInvoiceModal({ order, settings, onClose }: TaxInvoiceModalPro
               </div>
             </div>
 
-            {/* 3. Two-Column Sold By & Customer Billing/Shipping Details */}
+            {/* 3. Two-Column FROM Address & TO Address Block */}
             <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-300 border-b border-slate-300 text-xs">
-              {/* Left: Sold By */}
-              <div className="p-4 space-y-1.5">
-                <div className="inline-block rounded bg-teal-50 border border-teal-200 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#0F766E]">
-                  Sold By / Shipped From (Seller)
+              {/* Left: FROM ADDRESS (Seller / Dispatched From) */}
+              <div className="p-4 space-y-1.5 bg-teal-50/20">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="inline-block rounded bg-teal-50 border border-teal-200 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#0F766E]">
+                    FROM ADDRESS — Sold By / Dispatched From
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddressEditor(true)}
+                    className="text-[10px] font-bold text-[#0F766E] hover:underline print:hidden"
+                  >
+                    Edit
+                  </button>
                 </div>
                 <p className="text-sm font-extrabold text-slate-900 pt-0.5">
-                  {SELLER_DETAILS.legalName}
+                  {fromAddress.legalName}
                 </p>
                 <p className="text-slate-600 leading-relaxed">
-                  {SELLER_DETAILS.tradeName}
+                  {fromAddress.tradeName}
                   <br />
-                  {SELLER_DETAILS.addressLine1}
+                  {fromAddress.addressLine1}
                   <br />
-                  {SELLER_DETAILS.addressLine2}
+                  {fromAddress.addressLine2}
                 </p>
                 <div className="pt-1.5 space-y-0.5 font-mono text-[11px] text-slate-800">
                   <p>
-                    <strong>GSTIN:</strong> {SELLER_DETAILS.gstin} &nbsp;|&nbsp;{' '}
-                    <strong>PAN:</strong> {SELLER_DETAILS.pan}
+                    <strong>GSTIN:</strong> {fromAddress.gstin} &nbsp;|&nbsp;{' '}
+                    <strong>PAN:</strong> {fromAddress.pan}
                   </p>
                   <p>
-                    <strong>CIN:</strong> {SELLER_DETAILS.cin}
+                    <strong>CIN:</strong> {fromAddress.cin}
                   </p>
                   <p>
-                    <strong>State:</strong> {SELLER_DETAILS.stateName} (Code:{' '}
-                    {SELLER_DETAILS.stateCode})
+                    <strong>State:</strong> {fromAddress.stateName} (Code: {resolvedFromStateCode})
+                    &nbsp;|&nbsp; <strong>Ph:</strong> {fromAddress.phone}
                   </p>
                 </div>
               </div>
 
-              {/* Right: Customer Details (Billed To & Shipped To) */}
-              <div className="p-4 space-y-1.5 bg-pink-50/20">
-                <div className="inline-block rounded bg-[#FDF2F8] border border-pink-200 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#9F2089]">
-                  Billed To &amp; Shipped To (Customer Details)
+              {/* Right: TO ADDRESS (Customer / Deliver To / Billed To) */}
+              <div className="p-4 space-y-1.5 bg-pink-50/25">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="inline-block rounded bg-[#FDF2F8] border border-pink-200 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#9F2089]">
+                    TO ADDRESS — Deliver To / Billed To
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddressEditor(true)}
+                    className="text-[10px] font-bold text-[#9F2089] hover:underline print:hidden"
+                  >
+                    Edit
+                  </button>
                 </div>
                 <p className="text-sm font-extrabold text-slate-900 pt-0.5">
-                  {order.customerName}
+                  {toAddress.name}
                 </p>
                 <p className="text-slate-700 leading-relaxed">
-                  {order.shippingAddress.line1}
-                  {order.shippingAddress.landmark ? `, ${order.shippingAddress.landmark}` : ''}
+                  {toAddress.line1}
+                  {toAddress.landmark ? `, ${toAddress.landmark}` : ''}
                   <br />
-                  {order.shippingAddress.city}, {order.shippingAddress.state} –{' '}
-                  <strong className="font-mono">{order.shippingAddress.pinCode}</strong>
+                  {[toAddress.city, toAddress.state].filter(Boolean).join(', ')}
+                  {toAddress.pinCode ? (
+                    <>
+                      {' '}
+                      – <strong className="font-mono">{toAddress.pinCode}</strong>
+                    </>
+                  ) : null}
                   <br />
-                  {order.shippingAddress.country || 'India'}
+                  {toAddress.country || 'India'}
                 </p>
                 <div className="pt-1.5 space-y-0.5 text-[11px] text-slate-800">
                   <p>
                     <strong>Customer Mobile:</strong>{' '}
-                    <span className="font-mono">{order.customerPhone}</span>
+                    <span className="font-mono">{toAddress.phone || 'N/A'}</span>
                   </p>
                   <p>
                     <strong>Customer Email:</strong>{' '}
-                    <span className="font-mono">{order.customerEmail}</span>
+                    <span className="font-mono">{toAddress.email || 'N/A'}</span>
                   </p>
                   <p>
-                    <strong>Place of Supply:</strong> {order.shippingAddress.state} (State Code:{' '}
-                    {info.customerStateCode})
+                    <strong>Place of Supply:</strong> {toAddress.state || 'India'} (State Code:{' '}
+                    {resolvedToStateCode})
                   </p>
                 </div>
               </div>
@@ -1200,21 +1673,31 @@ export function TaxInvoiceModal({ order, settings, onClose }: TaxInvoiceModalPro
                 </p>
               </div>
 
-              <div className="md:col-span-4 flex flex-col items-center justify-center rounded-xl border-2 border-teal-700/30 bg-teal-50/40 p-3 text-center">
-                <p className="text-[10px] font-extrabold uppercase text-slate-800">
-                  For {SELLER_DETAILS.legalName}
+              <div className="md:col-span-4 flex flex-col items-center justify-center rounded-xl border-2 border-teal-700/35 bg-white p-3 text-center shadow-2xs">
+                <p className="text-[10px] font-extrabold uppercase text-slate-800 leading-tight">
+                  For {fromAddress.legalName}
                 </p>
-                <div className="my-1.5 inline-flex items-center gap-1 rounded-full bg-[#0F766E] px-3 py-1 text-[11px] font-bold text-white shadow-2xs">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  Zeenkart Digitally Signed
+                <div className="my-1.5 w-full flex items-center justify-center">
+                  <img
+                    src={AUTHORIZED_SIGNATURE_URL}
+                    alt={`Authorized Signature - ${AUTHORIZED_SIGNATORY_NAME}`}
+                    className="h-14 w-auto max-w-[185px] object-contain mix-blend-multiply select-none"
+                  />
                 </div>
-                <p className="text-[10px] font-bold text-slate-500">Authorized Signatory</p>
+                <div className="w-4/5 border-t border-slate-300 pt-1">
+                  <p className="text-[10px] font-extrabold text-[#0F766E] uppercase tracking-wide">
+                    Authorized Signatory
+                  </p>
+                  <p className="text-[10px] font-semibold text-slate-600">
+                    {AUTHORIZED_SIGNATORY_NAME}
+                  </p>
+                </div>
               </div>
             </div>
 
             <div className="bg-slate-100 border-t border-slate-200 px-4 py-2 text-center text-[11px] text-slate-500">
-              This is a computer-generated official Zeenkart Tax Invoice and does not require a
-              physical signature.
+              Official Zeenkart GST Tax Invoice — Authorized &amp; Signed by{' '}
+              <strong>{AUTHORIZED_SIGNATORY_NAME}</strong> for Zeenkart Commerce India.
             </div>
           </div>
         </div>
